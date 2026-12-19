@@ -192,9 +192,10 @@ def tailscale_hint(info, url):
 def build_payload(port, build, lan, tailscale):
     """Pure: the JSON the QR card renders.
 
-    Ordering: a working HTTPS Tailscale URL first (it is the permanent, secure
-    entry), then the LAN URL (zero setup), then a Tailscale URL that only works
-    over HTTP (stable, but not a secure context).
+    Ordering: the LAN URL first (that is what the phone uses most of the time
+    at home), then a working HTTPS Tailscale URL (the permanent, secure entry),
+    then a Tailscale URL that only works over HTTP (stable, but not a secure
+    context).
     """
     info = (tailscale or {}).get("info") or {}
     ts_url = (tailscale or {}).get("url") or ""
@@ -217,10 +218,10 @@ def build_payload(port, build, lan, tailscale):
             "note": "同一 Wi-Fi 直接扫，手机不用装东西",
         }
     targets = []
-    if ts_target and ts_url.startswith("https://"):
-        targets.append(ts_target)
     if lan_target:
         targets.append(lan_target)
+    if ts_target and ts_url.startswith("https://"):
+        targets.append(ts_target)
     if ts_target and not ts_url.startswith("https://"):
         targets.append(ts_target)
     return {

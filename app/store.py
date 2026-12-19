@@ -36,7 +36,10 @@ TAGS = {
 }
 TAG_KEYS = tuple(TAGS)
 STATUSES = ("active", "mastered")
-SOURCES = ("batch", "single", "import", "paper")
+SOURCES = ("batch", "single", "import", "paper", "ext")
+# Results a WeChat daily-homework group can be marked with.  An empty value
+# means "not done yet"; every other value is a finished attempt.
+EXT_RESULTS = ("fast", "slow", "wrong", "skip")
 
 # Case questions (C/A/M) are subjective and scored on the written process.
 # These statuses are chosen by the user, never inferred from an option letter.
@@ -249,9 +252,11 @@ CREATE TABLE IF NOT EXISTS reading_log (
     seconds INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL
 );
--- One printed sheet for a day.  Items start as [{qid, role}] and gain a
--- result + tags when the user checks the sheet; the print knows which qids
--- were review and which were new, so the user never types totals.
+-- One printed sheet.  Items start as [{qid, role}] and gain a result + tags
+-- when the user checks the sheet; the print knows which qids were review and
+-- which were new, so the user never types totals.  `scope` is the print scope
+-- (today / plan / review / qids / filter / recent) and `filename` the export
+-- PDF, so an older print can be selected and checked later.
 CREATE TABLE IF NOT EXISTS day_packs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     day TEXT NOT NULL,
@@ -259,6 +264,8 @@ CREATE TABLE IF NOT EXISTS day_packs (
     closed_at TEXT,
     session_id INTEGER,
     title TEXT NOT NULL DEFAULT '',
+    scope TEXT NOT NULL DEFAULT 'today',
+    filename TEXT NOT NULL DEFAULT '',
     items TEXT NOT NULL,
     photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL,
     summary TEXT NOT NULL DEFAULT ''
@@ -278,7 +285,9 @@ CREATE TABLE IF NOT EXISTS ext_questions (
     question_text TEXT NOT NULL DEFAULT '',
     answer_text TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
-    printed_at TEXT
+    printed_at TEXT,
+    result TEXT NOT NULL DEFAULT '',
+    done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ext_day ON ext_questions(day DESC, id DESC);
 CREATE TABLE IF NOT EXISTS review_log (
@@ -550,8 +559,32 @@ class Store:
             "UPDATE practice_sessions SET baseline_half = '2025-' || baseline_half"
             " WHERE baseline_half IN ('A', 'P')"
         )
+        ext_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(ext_questions)")
+        }
+        if "result" not in ext_columns:
+            conn.execute(
+                "ALTER TABLE ext_questions"
+                " ADD COLUMN result TEXT NOT NULL DEFAULT ''"
+            )
+        if "done_at" not in ext_columns:
+            conn.execute("ALTER TABLE ext_questions ADD COLUMN done_at TEXT")
+        pack_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(day_packs)")
+        }
+        if "scope" not in pack_columns:
+            conn.execute(
+                "ALTER TABLE day_packs"
+                " ADD COLUMN scope TEXT NOT NULL DEFAULT 'today'"
+            )
+        if "filename" not in pack_columns:
+            conn.execute(
+                "ALTER TABLE day_packs"
+                " ADD COLUMN filename TEXT NOT NULL DEFAULT ''"
+            )
         conn.execute(
-            "UPDATE meta SET value = '12' WHERE key = 'schema_version'"
+            "UPDATE meta SET value = '14' WHERE key = 'schema_version'"
         )
 
     # -- photos -----------------------------------------------------------
@@ -1342,19 +1375,26 @@ class Store:
             "closed_at": row["closed_at"],
             "session_id": row["session_id"],
             "title": row["title"],
+            "scope": row["scope"] or "today",
+            "filename": row["filename"] or "",
             "items": load(row["items"], []),
             "photo_id": row["photo_id"],
             "summary": load(row["summary"], {}),
             "closed": bool(row["closed_at"]),
         }
 
-    def save_day_pack(self, items, day=None, session_id=None, title="今日卷"):
-        """Record what one printed day sheet contains before it is done.
+    def save_day_pack(self, items, day=None, session_id=None, title="今日卷",
+                      scope="today", filename="", created_at=None):
+        """Record what one printed sheet contains before it is done.
 
-        A newer print supersedes an untouched earlier sheet for the same day,
-        so the home screen never has to guess which open pack is current.
+        A newer print supersedes an untouched earlier sheet for the same day
+        of the same kind (today / plan), so the home screen never has to guess
+        which open pack is current.  Other prints (single questions, review
+        sheets) are never superseded: each one is its own sheet.
         """
-        day = day or _local_day()
+        scope = str(scope or "today").strip().lower()
+        stamp = created_at or now_iso()
+        day = day or stamp[:10]
         clean, seen = [], set()
         for item in items or []:
             qid = str(item.get("qid") or "").strip().upper()
@@ -1364,22 +1404,25 @@ class Store:
             seen.add(qid)
             clean.append({"qid": qid, "role": role})
         if not clean:
-            raise ValueError("今日卷没有题目")
-        stamp = now_iso()
+            raise ValueError("打印卷没有题目")
         with self._lock:
             conn = self._connect()
             try:
                 with conn:
-                    conn.execute(
-                        "UPDATE day_packs SET closed_at = ?, summary = ?"
-                        " WHERE day = ? AND closed_at IS NULL",
-                        (stamp, json.dumps({"superseded": True},
-                                           ensure_ascii=False), day),
-                    )
+                    if scope in ("today", "plan"):
+                        conn.execute(
+                            "UPDATE day_packs SET closed_at = ?, summary = ?"
+                            " WHERE day = ? AND scope = ? AND title = ?"
+                            " AND closed_at IS NULL",
+                            (now_iso(), json.dumps({"superseded": True},
+                                                   ensure_ascii=False), day,
+                             scope, title),
+                        )
                     cur = conn.execute(
                         "INSERT INTO day_packs (day, created_at, session_id,"
-                        " title, items) VALUES (?, ?, ?, ?, ?)",
-                        (day, stamp, session_id, title,
+                        " title, scope, filename, items)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (day, stamp, session_id, title, scope, filename or "",
                          json.dumps(clean, ensure_ascii=False)),
                     )
                     row = conn.execute(
@@ -1389,6 +1432,52 @@ class Store:
                 return self._day_pack_dict(row)
             finally:
                 conn.close()
+
+    def link_day_pack_file(self, pack_id, filename):
+        """Attach an export file name to an older pack that had none."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                with conn:
+                    conn.execute(
+                        "UPDATE day_packs SET filename = ? WHERE id = ?",
+                        (filename, int(pack_id)),
+                    )
+            finally:
+                conn.close()
+
+    def list_day_packs(self, limit=30, include_superseded=False):
+        """Recent printed sheets, newest first, across all scopes."""
+        limit = max(1, min(int(limit or 30), 500))
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM day_packs ORDER BY day DESC, id DESC LIMIT ?",
+                (limit * 3 if not include_superseded else limit,),
+            ).fetchall()
+        finally:
+            conn.close()
+        packs = []
+        for row in rows:
+            pack = self._day_pack_dict(row)
+            if not include_superseded and (pack["summary"] or {}).get(
+                    "superseded"):
+                continue
+            packs.append(pack)
+            if len(packs) >= limit:
+                break
+        return packs
+
+    def day_pack_fingerprint(self):
+        """Cheap count/max marker so the PDF scan knows when packs changed."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS top FROM day_packs"
+            ).fetchone()
+        finally:
+            conn.close()
+        return (row["n"], row["top"])
 
     def day_pack(self, pack_id):
         conn = self._connect()
@@ -1418,7 +1507,8 @@ class Store:
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT * FROM day_packs WHERE day = ? ORDER BY id DESC LIMIT 1",
+                "SELECT * FROM day_packs WHERE day = ? AND scope = 'today'"
+                " ORDER BY id DESC LIMIT 1",
                 (day,),
             ).fetchone()
         finally:
@@ -1430,12 +1520,15 @@ class Store:
 
         A paper does not expire at midnight: the 11-17 sheet stays checkable
         on 11-20.  Looking across all days keeps a finished paper from
-        disappearing when the home card rolls over to a new day.
+        disappearing when the home card rolls over to a new day.  Only the
+        day sheet and the weekly task sheet lead the home card; other prints
+        (single questions, review sheets) live in the printed-paper list.
         """
         conn = self._connect()
         try:
             row = conn.execute(
                 "SELECT * FROM day_packs WHERE closed_at IS NULL"
+                " AND scope IN ('today', 'plan')"
                 " ORDER BY day DESC, id DESC LIMIT 1"
             ).fetchone()
         finally:
@@ -1888,7 +1981,7 @@ class Store:
             process_status = str(process_status).strip()
             if process_status not in PROCESS_RESULT:
                 raise ValueError("未知过程状态：%s" % process_status)
-            if qid[0] not in "CAM":
+            if qid[0] not in "CAMW":
                 raise ValueError("过程状态只用于案例题")
             expected = PROCESS_RESULT[process_status]
             if result and str(result).strip().lower() != expected:
@@ -3498,6 +3591,64 @@ class Store:
         finally:
             conn.close()
         return self._ext_dict(row)
+
+    def mark_ext_result(self, qid, result, now=None):
+        """Record one homework group's outcome; empty result clears the mark."""
+        qid = str(qid or "").strip().upper()
+        result = str(result or "").strip().lower()
+        if result and result not in EXT_RESULTS:
+            raise ValueError("未知结果：%s" % result)
+        item = self.ext_question(qid)
+        if not item:
+            return None
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute(
+                    "UPDATE ext_questions SET result = ?, done_at = ?"
+                    " WHERE qid = ?",
+                    (result, now_iso(now) if result else None, qid),
+                )
+                row = conn.execute(
+                    "SELECT * FROM ext_questions WHERE qid = ?", (qid,)
+                ).fetchone()
+        finally:
+            conn.close()
+        return self._ext_dict(row)
+
+    def ext_summary(self, start=None, end=None):
+        """Daily-homework result counts for the home screen and reports.
+
+        `total` / `pending` / `latest_day` always describe the whole bank;
+        the four result buckets only count completions inside [start, end]
+        when a range is given, so a saved report cannot count a later day.
+        """
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT day, result, done_at FROM ext_questions"
+                " WHERE source = 'wechat' ORDER BY day"
+            ).fetchall()
+        finally:
+            conn.close()
+        counts = {key: 0 for key in EXT_RESULTS}
+        for row in rows:
+            result = row["result"] or ""
+            if not result:
+                continue
+            if start and end:
+                done_day = (row["done_at"] or "")[:10]
+                if not done_day or not (start <= done_day <= end):
+                    continue
+            if result in counts:
+                counts[result] += 1
+        return {
+            "total": len(rows),
+            "done": sum(counts.values()),
+            "pending": sum(1 for row in rows if not row["result"]),
+            "latest_day": rows[-1]["day"] if rows else "",
+            **counts,
+        }
 
     def ext_questions(self, days=None, limit=200, unprinted=False, source=None):
         sql = "SELECT * FROM ext_questions WHERE 1 = 1"

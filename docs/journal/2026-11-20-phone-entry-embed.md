@@ -92,3 +92,14 @@
   这不是证书或 Serve 的问题。`app/phone.py:reachable` 一开始就绕过了代理。
 - 剩余：手机端验证 4G、添加到主屏幕（HTTPS 下 Service Worker 才会注册）；
   网页内按住说话还没实现，现在仍是输入法麦克风。
+
+## 更新（2026-11-25）：扫码卡片默认局域网
+
+_ming：大多数时间在家用同一 Wi-Fi，打开 App 弹出的扫码页默认应该是局域网。
+
+- `phone.build_payload` 的顺序改为 **局域网 → Tailscale HTTPS → Tailscale HTTP**，
+  `preferred` 取第一个；Tailscale 仍是第二个标签，出门/换网时切一下即可。
+- 只有 Tailscale 可用时（没有局域网地址，例如本机回环）行为不变。
+- 验证：`/api/phone` `preferred=lan`、targets 顺序 `[lan, tailscale]`；
+  无头 Chrome 打开 `?qr=1`，活动标签是「局域网」，QR 指向
+  `http://192.168.31.17:8000/?v=…`。`tests/test_phone.py` 12 条通过，全量 439 条绿。

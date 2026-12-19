@@ -592,6 +592,13 @@ def to_markdown(data):
     lines.append("- 错题本（现状）：共 %d · 未掌握 %d · 已掌握 %d · 本期新增 %d"
                  % (book["total"], book["active"], book["mastered"],
                     book["new_errors"]))
+    ext = data.get("ext") or {}
+    if ext.get("done"):
+        lines.append("- 公众号题：完成 %d 组（会快 %d · 会慢 %d · 做错 %d · 放弃 %d）"
+                     % (ext["done"], ext["fast"], ext["slow"],
+                        ext["wrong"], ext["skip"]))
+    else:
+        lines.append("- 公众号题：本期没有记录。")
     previous = data.get("previous") or {}
     if (previous.get("compare") or {}).get("comparable"):
         delta = previous.get("delta") or {}
@@ -806,6 +813,7 @@ def build(store, data_dir, settings, *, exam_tags=None, baseline=None,
         "previous": previous,
         "review": review,
         "book": book,
+        "ext": store.ext_summary(start=info["start"], end=info["end"]),
         "categories": categories,
         "activity": _activity(info, period_logs, new_errors),
         "baseline": baseline_view,
