@@ -115,25 +115,30 @@ def _thumb(image, dest):
     thumb.save(dest, "PNG")
 
 
-def _meta(rows, fallback_day, title=""):
+def _day_from_rows(rows, fallback_day):
+    """The date written in the page header, or None when the page has none."""
     text = " ".join(row["text"] for row in rows)
-    day = fallback_day
     match = DATE_RE.search(text)
     if match:
         year, month, day_number = (int(part) for part in match.groups())
         try:
-            day = datetime(year, month, day_number).date().isoformat()
+            return datetime(year, month, day_number).date().isoformat()
         except ValueError:
             pass
-    else:
-        match = SHORT_DATE_RE.search(text)
-        if match:
-            month, day_number = (int(part) for part in match.groups())
-            year = fallback_day[:4]
-            try:
-                day = datetime(int(year), month, day_number).date().isoformat()
-            except ValueError:
-                pass
+    match = SHORT_DATE_RE.search(text)
+    if match:
+        month, day_number = (int(part) for part in match.groups())
+        try:
+            return datetime(
+                int(str(fallback_day)[:4]), month, day_number
+            ).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def _meta(rows, fallback_day, title=""):
+    day = _day_from_rows(rows, fallback_day) or fallback_day
     if not title:
         for row in rows:
             if "作业" in row["text"]:
@@ -208,11 +213,13 @@ def _save_answer_page(src, dest_original, dest_question, dest_qthumb,
 
 def import_pair(store, data_dir, question_paths, answer_paths,
                 day="", title="", kind="case", engine=None, source="wechat",
-                preserve=False, read_text=True):
+                preserve=False, read_text=True, rows_by_path=None):
     """Store one question/answer pair and return its ext_questions row.
 
     `preserve=True` is for pre-cropped exam slides: store the supplied image
-    as-is instead of running the page-content crop again.
+    as-is instead of running the page-content crop again.  `rows_by_path`
+    reuses OCR rows that the caller already read, so a multi-page paste is
+    not OCR'd twice.
     """
     question_paths = [Path(path) for path in question_paths or []]
     answer_paths = [Path(path) for path in answer_paths or []]
@@ -224,13 +231,16 @@ def import_pair(store, data_dir, question_paths, answer_paths,
         if path.stat().st_size > MAX_IMAGE_BYTES:
             raise ExtError("单张图片超过 %d MB" % (MAX_IMAGE_BYTES // 1024 // 1024))
 
+    cached = {str(key): value for key, value in (rows_by_path or {}).items()}
     engine = _engine(engine)
     today = datetime.now().astimezone().date().isoformat()
     meta_rows = []
     if read_text:
         meta_source = question_paths[0] if question_paths else answer_paths[0]
-        meta_image = Image.open(meta_source).convert("RGB")
-        meta_rows = _rows(meta_image, engine)
+        meta_rows = cached.get(str(meta_source))
+        if meta_rows is None:
+            meta_image = Image.open(meta_source).convert("RGB")
+            meta_rows = _rows(meta_image, engine)
     day = str(day or "").strip() or today
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", day):
         raise ExtError("日期格式应为 YYYY-MM-DD")
@@ -263,7 +273,7 @@ def import_pair(store, data_dir, question_paths, answer_paths,
                         path, folder / ("src_%s.png" % name),
                         folder / ("%s.png" % name), folder / ("%st.png" % name),
                         "question", engine,
-                        rows=meta_rows if index == 1 else None,
+                        rows=meta_rows if index == 1 else cached.get(str(path)),
                     )
                 question_text.extend(texts)
                 question_images.append("ext/%s/%s.png" % (qid, name))
@@ -279,7 +289,7 @@ def import_pair(store, data_dir, question_paths, answer_paths,
                     texts = _save_image(
                         path, folder / ("src_%s.png" % name),
                         folder / ("%s.png" % name), folder / ("%st.png" % name),
-                        "answer", engine,
+                        "answer", engine, rows=cached.get(str(path)),
                     )
                 answer_text.extend(texts)
                 answer_images.append("ext/%s/%s.png" % (qid, name))
@@ -301,6 +311,7 @@ def import_pair(store, data_dir, question_paths, answer_paths,
                 answer_text.extend(_save_image(
                     path, folder / ("src_%s.png" % name), folder / ("%s.png" % name),
                     folder / ("%st.png" % name), "answer", engine,
+                    rows=cached.get(str(path)),
                 ))
                 answer_images.append("ext/%s/%s.png" % (qid, name))
         row = store.add_ext_question({
@@ -318,6 +329,158 @@ def import_pair(store, data_dir, question_paths, answer_paths,
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise
+
+
+def _group_by_day(pages, fallback_day):
+    """Group pages (already OCR'd) by the date in each page header.
+
+    A page without a header date continues the group before it, so a long
+    solution's continuation page stays with its question.  Consecutive pages
+    carrying the same date stay together; a new date starts a new group.
+    """
+    groups = []
+    for page in pages:
+        day = _day_from_rows(page["rows"], fallback_day) or (
+            groups[-1]["day"] if groups else fallback_day
+        )
+        if groups and groups[-1]["day"] == day:
+            groups[-1]["pages"].append(page)
+        else:
+            groups.append({"day": day, "pages": [page]})
+    return groups
+
+
+def import_pages(store, data_dir, question_paths, answer_paths,
+                 day="", title="", kind="case", engine=None, source="wechat",
+                 rows_by_path=None):
+    """Import one pair, or split a multi-day paste into one row per day.
+
+    A paste can hold several days at once: every answer page is OCR'd once,
+    pages are grouped by the date written in their own header, and inside a
+    group everything before the first 「解/答/解析」 is the question, everything
+    from there on is the answer.  Each day becomes its own ext_questions row.
+    Days that fail are reported instead of aborting the whole batch.
+    """
+    question_paths = [Path(path) for path in question_paths or []]
+    answer_paths = [Path(path) for path in answer_paths or []]
+    if not answer_paths:
+        raise ExtError("至少要有一张答案图；只存答案页也可以")
+    if question_paths:
+        item = import_pair(
+            store, data_dir, question_paths, answer_paths, day=day,
+            title=title, kind=kind, source=source, engine=engine,
+        )
+        return {"imported": [item], "failed": []}
+    if len(answer_paths) > MAX_IMAGES:
+        raise ExtError("一次最多 %d 张图" % MAX_IMAGES)
+    for path in answer_paths:
+        if path.stat().st_size > MAX_IMAGE_BYTES:
+            raise ExtError("单张图片超过 %d MB" % (MAX_IMAGE_BYTES // 1024 // 1024))
+
+    optional = str(day or "").strip()
+    if optional and not re.match(r"^\d{4}-\d{2}-\d{2}$", optional):
+        raise ExtError("日期格式应为 YYYY-MM-DD")
+    engine = _engine(engine)
+    fallback = optional or datetime.now().astimezone().date().isoformat()
+    cached = {str(key): value for key, value in (rows_by_path or {}).items()}
+    pages = []
+    for path in answer_paths:
+        image = _load_image(path)
+        rows = cached.get(str(path))
+        if rows is None:
+            rows = _rows(image, engine)
+            cached[str(path)] = rows
+        pages.append({
+            "path": path,
+            "rows": rows,
+            "has_solution": _solution_index(
+                _content(rows, image.height)
+            ) is not None,
+        })
+
+    imported, failed = [], []
+    for group in _group_by_day(pages, fallback):
+        answer_start = next(
+            (index for index, page in enumerate(group["pages"])
+             if page["has_solution"]), None
+        )
+        if answer_start is None:
+            failed.append({
+                "day": group["day"],
+                "reason": "没有找到「解 / 答 / 解析」",
+            })
+            continue
+        questions = [page["path"] for page in group["pages"][:answer_start]]
+        answers = [page["path"] for page in group["pages"][answer_start:]]
+        try:
+            item = import_pair(
+                store, data_dir, questions, answers, day=group["day"],
+                title=title, kind=kind, source=source, engine=engine,
+                rows_by_path=cached,
+            )
+        except ExtError as exc:
+            failed.append({"day": group["day"], "reason": str(exc)})
+            continue
+        imported.append(item)
+    if not imported:
+        reasons = "；".join(
+            "%s %s" % (row["day"], row["reason"]) for row in failed
+        )
+        raise ExtError(reasons or "没有可导入的答案页")
+    return {"imported": imported, "failed": failed}
+
+
+RESULT_LABELS = {
+    "fast": "会且快",
+    "slow": "会但要算",
+    "wrong": "做错",
+    "skip": "放弃",
+}
+# A slow question is still worth a second timed look, so it enters the same
+# spaced review as a wrong one; only "fast" stops at the external bank.
+REVIEW_RESULTS = ("slow", "wrong", "skip")
+
+
+def ext_image_path(store, data_dir, qid, answer=False):
+    """The first stored image for a W question, for crop/review/print."""
+    item = store.ext_question(qid)
+    if not item:
+        return None
+    rels = item["answer_images"] if answer else item["question_images"]
+    if not rels:
+        rels = item["question_images"] if answer else item["answer_images"]
+    if not rels:
+        return None
+    return Path(data_dir) / rels[0]
+
+
+def apply_result(store, qid, result):
+    """Mark one daily-homework group and file the reviewable outcomes.
+
+    `fast` stops at the external bank; `slow` / `wrong` / `skip` also enter
+    the existing spaced-review queue under the synthetic W qid.  Marking the
+    same group again never duplicates the attempt.
+    """
+    item = store.ext_question(qid)
+    if not item:
+        raise ExtError("公众号题不存在：%s" % qid)
+    if item.get("source") != "wechat":
+        raise ExtError("只有每日作业可以标结果；真题卷请在整卷模拟里做")
+    result = str(result or "").strip().lower()
+    if result and result not in RESULT_LABELS:
+        raise ExtError("未知结果：%s" % result)
+    if result in REVIEW_RESULTS and not store.get_attempt_by_qid(item["qid"]):
+        outcome = store.add_attempts([{
+            "qid": item["qid"],
+            "source": "ext",
+            "note": "公众号题 · %s · %s" % (
+                item["day"], RESULT_LABELS[result]),
+        }])
+        if outcome.get("errors"):
+            raise ExtError(
+                outcome["errors"][0].get("detail") or "记入错题本失败"
+            )
+    return store.mark_ext_result(item["qid"], result)
 
 
 def _text(page, text, y, size=10, right=False, color=(0.25, 0.25, 0.25)):

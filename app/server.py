@@ -238,6 +238,11 @@ def build_z_mask(qid, answer):
 
 def answer_image(qid):
     """The crop M4 reads: the answer half for Z, the solution crop otherwise."""
+    if qid.startswith("W"):
+        path = ext_app.ext_image_path(store, DATA, qid, True)
+        if not path or not path.is_file():
+            raise HTTPException(404, "公众号题没有答案图")
+        return path
     if qid.startswith("Z"):
         try:
             return build_z_mask(qid, True)
@@ -337,6 +342,14 @@ def books():
 
 # ---------------------------------------------------------------- cockpit
 
+def _recover_printed_packs():
+    """Pick up export PDFs that no pack references yet (best effort)."""
+    try:
+        return daypack_app.recover_printed(store, EXPORTS)
+    except Exception:  # noqa: BLE001 - recovery must never block home
+        return []
+
+
 @app.get("/api/home")
 def home():
     """Everything the landing screen needs, in one local round-trip."""
@@ -372,11 +385,13 @@ def home():
         "review_questions": overview["count"],
         "minutes": minutes_for(overview["count"], new_quota),
     }
+    _recover_printed_packs()
     data["day_pack"] = {
         "today": time.strftime("%Y-%m-%d"),
         "open": _pack_view(store.latest_open_day_pack()),
         "latest": _pack_view(store.latest_day_pack()),
     }
+    data["ext"] = store.ext_summary()
     try:
         read_view = reading_app.overview(store)
         data["reading"] = {
@@ -1256,6 +1271,7 @@ def _pack_view(pack):
         "id": pack["id"],
         "day": pack["day"],
         "title": pack["title"],
+        "scope": pack.get("scope") or "today",
         "created_at": pack["created_at"],
         "closed_at": pack["closed_at"],
         "closed": pack["closed"],
@@ -1623,6 +1639,17 @@ def get_day_pack():
     return {"day": time.strftime("%Y-%m-%d"), "pack": _pack_view(pack)}
 
 
+@app.get("/api/day-packs")
+def get_day_packs():
+    """Every recorded printed sheet, newest first, for picking one to check."""
+    _recover_printed_packs()
+    packs = store.list_day_packs(limit=30)
+    return {
+        "day": time.strftime("%Y-%m-%d"),
+        "packs": [_pack_view(pack) for pack in packs],
+    }
+
+
 @app.post("/api/day-pack/{pack_id}/result")
 def submit_day_pack(pack_id: int, payload: dict = Body(...)):
     """Check a printed day sheet: grade reviews, file wrongs, record practice."""
@@ -1750,7 +1777,24 @@ def ext_list(scope: str = "all"):
         "items": items,
         "unprinted": len(store.ext_questions(unprinted=True, limit=1000)),
         "total": len(store.ext_questions(limit=1000)),
+        "summary": store.ext_summary(),
     }
+
+
+@app.post("/api/ext/{qid}/result")
+def ext_result(qid: str, payload: dict = Body(...)):
+    """Done + outcome for one daily-homework group.
+
+    Slow / wrong / skipped groups also enter the normal wrong-book schedule;
+    the mark itself is idempotent, and an empty result clears it.
+    """
+    try:
+        item = ext_app.apply_result(store, qid, payload.get("result"))
+    except ext_app.ExtError as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"item": item, "summary": store.ext_summary()}
 
 
 @app.post("/api/ext/import")
@@ -1762,7 +1806,12 @@ async def ext_import(
     kind: str = Form("case"),
     source: str = Form("wechat"),
 ):
-    """One pair; the answer page alone is enough (it contains the question)."""
+    """One pair, or several days at once.
+
+    The answer page alone is enough (it contains the question); when a paste
+    holds several days, pages are grouped by the date in their header and each
+    day becomes its own row.
+    """
     question = question or []
     answer = answer or []
     if not answer:
@@ -1799,13 +1848,13 @@ async def ext_import(
 
         def run_import():
             with _ocr_lock:
-                return ext_app.import_pair(
+                return ext_app.import_pages(
                     store, DATA, q_paths, a_paths,
                     day=day, title=title, kind=kind, source=source,
                     engine=RQ.engine(),
                 )
 
-        item = await run_in_threadpool(run_import)
+        result = await run_in_threadpool(run_import)
     except ext_app.ExtError as exc:
         raise HTTPException(400, str(exc))
     except HTTPException:
@@ -1814,7 +1863,12 @@ async def ext_import(
         raise HTTPException(500, "导入失败：%s" % exc)
     finally:
         tmp.cleanup()
-    return {"item": item, "items": store.ext_questions(limit=300)}
+    return {
+        "imported": result["imported"],
+        "failed": result["failed"],
+        "item": result["imported"][-1],
+        "items": store.ext_questions(limit=300),
+    }
 
 
 @app.get("/api/ext/print")
@@ -2013,6 +2067,53 @@ def prune_storage(payload: dict = Body(...)):
         raise HTTPException(400, str(exc))
 
 
+def _ext_print_images(qid):
+    """Question/answer image paths for one W qid, for the daily sheets."""
+    item = store.ext_question(qid)
+    if not item:
+        return None
+    return {
+        "q": [str(DATA / rel) for rel in item["question_images"]
+              if (DATA / rel).is_file()],
+        "a": [str(DATA / rel) for rel in item["answer_images"]
+              if (DATA / rel).is_file()],
+    }
+
+
+RECORDED_PRINT_SCOPES = ("today", "plan", "review", "qids", "filter", "recent")
+
+
+def _open_session():
+    """Today's unfinished review session, if there is one."""
+    session = store.session()
+    if session.get("id") and not session.get("finished"):
+        return session
+    return None
+
+
+def _record_printed_sheet(scope, title, qids, sections, stats, session=None,
+                          today_session_id=None):
+    """Save the printed sheet so it can be selected and checked later."""
+    if scope not in RECORDED_PRINT_SCOPES:
+        return None
+    try:
+        if scope in ("review", "qids", "filter", "recent") and session is None:
+            session = _open_session()
+        failed = [row.get("qid") for row in stats.get("errors") or ()]
+        items, session_id = daypack_app.sheet_items(
+            scope, qids, sections, failed=failed, session=session,
+            today_session_id=today_session_id)
+        if not items:
+            return None
+        return store.save_day_pack(
+            items, session_id=session_id, title=title, scope=scope,
+            filename=stats.get("filename") or "",
+        )
+    except Exception as exc:  # noqa: BLE001 - the PDF exists; recording is extra
+        stats["day_pack_error"] = str(exc)
+        return None
+
+
 @app.get("/api/print")
 def print_questions(
     scope: str = "filter",
@@ -2035,6 +2136,9 @@ def print_questions(
     """One-click A4 sheet: question pages first, answers on their own pages."""
     scope = (scope or "filter").lower()
     cover_data = None
+    review_session = None
+    pack_session_id = None
+    sections = None
     if scope == "qids":
         # A hand-picked set from the viewer, a wrong-book detail or a drill
         # session.  Only full keys ("C3-11", "A2025-A-13") are accepted: a bare
@@ -2076,6 +2180,8 @@ def print_questions(
         if not qids:
             qids = [item["qid"] for item in store.review_queue()]
         title = "错题复习卷"
+        if session.get("id") and not session.get("finished"):
+            review_session = session
     elif scope == "today":
         # One sheet for the day: the frozen review order first, then today's
         # share of the weekly new-question target.  A finished session means
@@ -2266,6 +2372,7 @@ def print_questions(
                 result_boxes=bool(result_boxes),
                 cover=cover_data if cover else None,
                 sections=sections if scope in ("week", "today") else None,
+                ext_images=_ext_print_images,
                 max_questions=(MAX_WEEK_QUESTIONS if scope == "week"
                                else TODAY_MAX_QUESTIONS if scope == "today"
                                else MAX_QUESTIONS),
@@ -2278,21 +2385,16 @@ def print_questions(
         raise HTTPException(500, "生成打印卷失败：%s" % exc)
     stats["filename"] = out.name
     stats["scope"] = scope
-    if scope == "today":
-        # The sheet is the day's source of truth: it records which qids were
-        # review and which were new, so checking it needs no manual totals.
-        pack_items = []
-        for section in sections:
-            role = "review" if section.get("short") == "复" else "new"
-            pack_items.extend(
-                {"qid": qid, "role": role} for qid in section["qids"]
-            )
-        try:
-            pack = store.save_day_pack(
-                pack_items, session_id=pack_session_id, title=title)
-            stats["day_pack"] = pack["id"]
-        except ValueError as exc:
-            stats["day_pack_error"] = str(exc)
+    # Every checkable sheet is recorded with its qids so it can be selected
+    # and checked later, even days after printing (the today sheet keeps its
+    # review/new split and frozen review session).
+    recorded = _record_printed_sheet(
+        scope, title, qids, sections, stats,
+        session=review_session,
+        today_session_id=pack_session_id if scope == "today" else None,
+    )
+    if recorded:
+        stats["day_pack"] = recorded["id"]
     if scope == "week":
         stats["days"] = days
         stats["truncated"] = dropped
@@ -2318,6 +2420,13 @@ def baseline_file(half: str):
 
 @app.get("/api/crop")
 def crop(qid: str, family: str = "C", answer: int = 0, mask: int = 0):
+    if (qid or "").upper().startswith("W"):
+        # External homework already stores separate question/answer images;
+        # the Z-family answer mask does not apply.
+        path = ext_app.ext_image_path(store, DATA, qid, bool(answer))
+        if not path or not path.is_file():
+            raise HTTPException(404, "公众号题图片不存在")
+        return FileResponse(path, media_type="image/png")
     key = normalize_qid(qid, family)
     if not key or not qid_exists(key):
         raise HTTPException(404, "题号不存在")

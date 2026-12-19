@@ -110,6 +110,20 @@ class ReportTest(unittest.TestCase):
                             for action in data["next_actions"]))
         self.assertFalse(data["baseline"]["available"])
 
+    def test_ext_homework_line_counts_completed_groups(self):
+        qid = self.store.next_ext_qid("2026-12-01")
+        self.store.add_ext_question({
+            "qid": qid, "day": "2026-12-01", "title": "12-01 作业",
+            "question_images": [], "answer_images": [],
+        })
+        self.store.mark_ext_result(
+            qid, "wrong", now=datetime(2026, 12, 1, 9, 0, tzinfo=TZ),
+        )
+        data = self.build(period="week", anchor="2026-12-02")
+        self.assertEqual(data["ext"]["done"], 1)
+        self.assertEqual(data["ext"]["pending"], 0)
+        self.assertIn("公众号题：完成 1 组", data["markdown"])
+
     def test_week_aggregates_only_sessions_inside_the_week(self):
         # The previous period comparison uses only its first three days.
         self.add_session("2026-11-25", category="C5", attempted=10,

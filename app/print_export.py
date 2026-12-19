@@ -277,7 +277,8 @@ def _normalize_sections(qids, sections, max_questions):
 
 def export_pdf(qids=None, out_path=None, title="", tmp_dir=None, engine=None,
                ocr_lock=None, jpeg=None, writing_scale=1.0, result_boxes=False,
-               cover=None, sections=None, max_questions=MAX_QUESTIONS):
+               cover=None, sections=None, max_questions=MAX_QUESTIONS,
+               ext_images=None):
     """Write one PDF; returns page counts and per-question problems.
 
     `jpeg=(dpi, quality)` embeds page images as compressed JPEG.  Default is
@@ -332,6 +333,27 @@ def export_pdf(qids=None, out_path=None, title="", tmp_dir=None, engine=None,
         section_answers = []
         for qid in section["qids"]:
             family = qid[0]
+            if family == "W":
+                # External homework already holds full-page PNGs; no catalog
+                # crop or answer split is involved.
+                images = ext_images(qid) if ext_images else None
+                qpaths = (images or {}).get("q") or []
+                apaths = (images or {}).get("a") or []
+                if not qpaths:
+                    errors.append({"qid": qid, "detail": "公众号题图片缺失"})
+                    continue
+                for path in qpaths:
+                    sheet.add(qid, "公众号题", path,
+                              min_write=CASE_WRITE * writing_scale)
+                if apaths:
+                    for path in apaths:
+                        section_answers.append(
+                            ("%s 答案" % qid, "公众号题", path)
+                        )
+                        answered += 1
+                else:
+                    errors.append({"qid": qid, "detail": "没有答案图"})
+                continue
             try:
                 prefer = "blank" if family == "C" else "solutions"
                 full, source, _ = _render(qid, prefer, tmp_dir, "q")

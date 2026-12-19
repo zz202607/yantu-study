@@ -10,8 +10,191 @@ module owns the derivation:
 * everything not flagged is treated as done correctly.
 """
 
+import re
+from datetime import datetime
+from pathlib import Path
+
 RESULTS = ("correct", "wrong", "skipped", "overtime")
 VALID_TAGS = ("concept", "calc", "standard", "misread")
+
+PRINT_FILE_RE = re.compile(r"^岩土-(.+)-(\d{8})-(\d{6})\.pdf$")
+QID_TOKEN_RE = re.compile(
+    r"^(?:W\d{4}-\d{2}-\d{2}(?:-\d+)?|[CZ]\d{1,2}-\d{1,3}"
+    r"|[AK]\d{4}-[A-Z]-\d{1,3}|M\d{1,2}-\d{1,3})$"
+)
+
+
+def _lines_to_qids(lines):
+    """Qids on the cover tick table or the question-page headers.
+
+    Answer pages put "答案" between the qid and the separator, so they are
+    skipped.  Cover rows read "C3-12  对□ 错□ 放弃□ 超时□" and question pages
+    read "C3-12  ∙  来源：…"; first-seen order is kept.
+    """
+    out = []
+    for raw in lines:
+        line = str(raw or "").replace("\xa0", " ").strip()
+        head = line.split(None, 1)
+        if not head or not QID_TOKEN_RE.match(head[0]):
+            continue
+        rest = (head[1] if len(head) > 1 else "").strip()
+        if not (rest.startswith("对") or rest.startswith("∙")
+                or rest.startswith("·") or rest.startswith("来源")):
+            continue
+        if head[0] not in out:
+            out.append(head[0])
+    return out
+
+
+def parse_printed_pdf(path):
+    """The qids actually printed on one generated sheet, in order."""
+    import pymupdf
+
+    doc = pymupdf.open(str(path))
+    try:
+        lines = []
+        for page in doc:
+            lines.extend(page.get_text().splitlines())
+    finally:
+        doc.close()
+    return _lines_to_qids(lines)
+
+
+def _infer_scope(title):
+    if title == "今日卷":
+        return "today"
+    if title == "本周任务卷" or re.match(r"^第\s*\d+\s*周任务卷$", title):
+        return "plan"
+    if "复习卷" in title:
+        return "review"
+    return "printed"
+
+
+def sheet_items(scope, qids, sections, failed=(), session=None,
+                today_session_id=None):
+    """Which qids were on a printed sheet and which ride a review session.
+
+    Review items are graded through the frozen session (7/15/30 schedule);
+    everything else counts as a new question for practice totals.  A weekly
+    task sheet is all new; a review print uses the open session's queue;
+    a hand-picked print splits by membership in that queue.
+    """
+    failed = {str(qid) for qid in failed or () if qid}
+    if scope == "today":
+        items = []
+        for section in sections or ():
+            role = "review" if section.get("short") == "复" else "new"
+            items.extend({"qid": qid, "role": role} for qid in section["qids"])
+        return ([item for item in items if item["qid"] not in failed],
+                today_session_id)
+    items = [
+        {"qid": qid, "role": "new"}
+        for qid in qids or () if qid not in failed
+    ]
+    if scope == "plan":
+        return items, None
+    session_id, queue = None, []
+    if session and session.get("id") and not session.get("finished"):
+        graded = set((session.get("graded") or {}).keys())
+        queue = [q for q in session.get("queue") or () if q not in graded]
+        if queue:
+            session_id = session["id"]
+    in_queue = set(queue)
+    for item in items:
+        if item["qid"] in in_queue:
+            item["role"] = "review"
+    if not any(item["role"] == "review" for item in items):
+        session_id = None
+    return items, session_id
+
+
+def _pack_distance(pack, stamp):
+    """Seconds between a pack's saved time and the filename timestamp."""
+    try:
+        created = datetime.fromisoformat(str(pack.get("created_at") or ""))
+    except ValueError:
+        return None
+    if created.tzinfo is None:
+        return None
+    return abs((created - stamp).total_seconds())
+
+
+_RECOVER_MEMO = {}
+
+
+def recover_printed(store, exports_dir, tolerance=600):
+    """Register export PDFs that no pack points at yet as checkable sheets.
+
+    A sheet can be printed before it was recorded (or dropped into
+    data/exports by hand).  Packs saved before file names were stored match
+    by title and a nearby timestamp and just get the name attached; anything
+    left is read from the PDF (cover table / question headers) and becomes a
+    selectable open pack.  Returns the newly created packs.
+    """
+    exports = Path(exports_dir)
+    if not exports.is_dir():
+        return []
+    files = []
+    for path in sorted(exports.glob("岩土-*.pdf")):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        files.append((path, path.name, stat.st_mtime_ns, stat.st_size))
+    key = (str(exports.resolve()), str(store.db_path))
+    sig = (tuple((name, mtime, size) for _, name, mtime, size in files),
+           store.day_pack_fingerprint())
+    if _RECOVER_MEMO.get(key) == sig:
+        return []
+    _RECOVER_MEMO[key] = sig
+
+    known = store.list_day_packs(limit=500, include_superseded=True)
+    linked = {pack["filename"] for pack in known if pack.get("filename")}
+    unlinked = [pack for pack in known if not pack.get("filename")]
+    created = []
+    for path, name, _, _ in files:
+        if name in linked:
+            continue
+        match = PRINT_FILE_RE.match(name)
+        if not match:
+            continue
+        title, ymd, hms = match.group(1), match.group(2), match.group(3)
+        try:
+            stamp = datetime.strptime(ymd + hms, "%Y%m%d%H%M%S").astimezone()
+        except ValueError:
+            continue
+        best, best_gap = None, None
+        for pack in unlinked:
+            if pack["title"] != title:
+                continue
+            gap = _pack_distance(pack, stamp)
+            if gap is None or gap > tolerance:
+                continue
+            if best_gap is None or gap < best_gap:
+                best, best_gap = pack, gap
+        if best is not None:
+            store.link_day_pack_file(best["id"], name)
+            unlinked.remove(best)
+            linked.add(name)
+            continue
+        try:
+            qids = parse_printed_pdf(path)
+        except Exception:  # noqa: BLE001 - one bad PDF must not block the list
+            qids = []
+        if not qids:
+            continue
+        try:
+            pack = store.save_day_pack(
+                [{"qid": qid, "role": "new"} for qid in qids],
+                day=stamp.strftime("%Y-%m-%d"), title=title,
+                scope=_infer_scope(title), filename=name,
+                created_at=stamp.isoformat(timespec="seconds"),
+            )
+        except ValueError:
+            continue
+        created.append(pack)
+        linked.add(name)
+    return created
 
 
 def _index_results(pack, results):
@@ -151,8 +334,11 @@ def apply_results(store, pack, results, photo_sha=None, now=None):
     new = summary["new"]
     attempted = new["total"] - new["skipped"]
     if attempted > 0:
+        # The sitting belongs to the day the results are checked: a weekly
+        # sheet printed last week but done today counts toward today's week.
+        moment = now if isinstance(now, datetime) else datetime.now().astimezone()
         practice = store.add_practice_session(
-            day=pack.get("day"),
+            day=moment.strftime("%Y-%m-%d"),
             source="paper",
             category="mixed",
             attempted=attempted,
@@ -160,7 +346,7 @@ def apply_results(store, pack, results, photo_sha=None, now=None):
             abandoned=new["skipped"],
             overtime=new["overtime"],
             minutes=0,
-            note="今日卷自动归档",
+            note="%s自动归档" % (pack.get("title") or "今日卷"),
         )
         summary["practice_id"] = practice["id"]
 

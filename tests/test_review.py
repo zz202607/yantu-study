@@ -326,7 +326,7 @@ def test_existing_m2_database_migrates_in_place(tmp_path):
             "SELECT name FROM sqlite_master WHERE type = 'table'"
             " AND name = 'mock_runs'"
         ).fetchone()
-    assert version == "12"
+    assert version == "14"
     assert triage == ("baseline_triage",)
     assert drill == ("drill_sessions",)
     assert reading == ("reading_progress",)

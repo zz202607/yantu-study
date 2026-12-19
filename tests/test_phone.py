@@ -73,7 +73,7 @@ def test_candidates_prefer_https_then_http_then_raw_ip():
     ]
 
 
-def test_https_tailscale_is_the_preferred_entry():
+def test_lan_is_the_preferred_entry_even_when_tailscale_has_https():
     data = build_payload(
         8000,
         "123",
@@ -83,10 +83,10 @@ def test_https_tailscale_is_the_preferred_entry():
             "url": "https://zgm.ts.net/",
         },
     )
-    assert [target["id"] for target in data["targets"]] == ["tailscale", "lan"]
-    assert data["preferred"] == "tailscale"
-    assert data["targets"][0]["url"] == "https://zgm.ts.net/?v=123"
-    assert data["targets"][1]["url"] == "http://192.168.1.3:8000/?v=123"
+    assert [target["id"] for target in data["targets"]] == ["lan", "tailscale"]
+    assert data["preferred"] == "lan"
+    assert data["targets"][0]["url"] == "http://192.168.1.3:8000/?v=123"
+    assert data["targets"][1]["url"] == "https://zgm.ts.net/?v=123"
     assert data["tailscale"]["https"] is True
 
 

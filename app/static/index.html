@@ -403,7 +403,17 @@
   .hero-head { display: flex; justify-content: space-between; font-size: 11.5px; opacity: .82; }
   .hero-days { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; }
   .hero-days b { font-size: 64px; line-height: .95; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-  .hero-days span { font-size: 13px; opacity: .82; }
+  .hero-days > span { font-size: 13px; opacity: .82; }
+  .hero-daily { margin: 0 0 2px auto; max-width: 56%; text-align: right; align-self: center; }
+  .hero-daily small {
+    display: block; font-size: 9px; letter-spacing: .18em;
+    opacity: .55; margin-bottom: 3px;
+  }
+  .hero-daily em {
+    display: block; font-style: normal; font-size: 12.5px;
+    line-height: 1.6; font-weight: 600; color: #f7dfae;
+    text-wrap: balance;
+  }
   .hero-label { font-size: 13px; opacity: .92; }
   .hero-progress { height: 6px; background: rgba(255,255,255,.18); border-radius: 999px; margin: 14px 0 8px; overflow: hidden; }
   .hero-progress div { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #f0c987, #e8b15c); transition: width .4s ease; }
@@ -546,6 +556,23 @@
   }
   .pack-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
   .pack-tags .chip { font-size: 11.5px; padding: 4px 9px; }
+  .pack-list-row {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: #fff; padding: 9px 10px; margin-bottom: 7px;
+  }
+  .pack-list-row.open { border-color: rgba(22,103,217,.3); }
+  .pack-list-row .main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .pack-list-row .main b { font-size: 13px; }
+  .pack-list-row .main span { font-size: 11.5px; color: var(--muted); }
+  .pack-list-row .badge {
+    flex: 0 0 auto; font-size: 11px; border-radius: 999px; padding: 3px 8px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .pack-list-row.open .badge {
+    border-color: rgba(22,103,217,.3); color: var(--accent);
+  }
+  .pack-list-row button { flex: 0 0 auto; padding: 7px 11px; font-size: 12px; }
 
   /* handwriting upload */
   .hand-list {
@@ -631,6 +658,12 @@
   .ext-item .thumbs img { height: 64px; max-width: 46%; object-fit: cover; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
   .ext-item .actions { display: flex; gap: 6px; margin-top: 7px; }
   .ext-item .badge { flex: 0 0 auto; font-size: 10.5px; color: var(--muted); }
+  .ext-result { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .ext-result button { padding: 4px 9px; font-size: 11px; }
+  .ext-result button.on {
+    background: rgba(22,103,217,.12); border-color: var(--accent);
+    color: var(--accent);
+  }
   .ext-view img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; background: #fff; }
   .ext-empty { padding: 16px; text-align: center; color: var(--muted); font-size: 12px; }
   .qa-voice { display: flex; align-items: center; gap: 8px; margin: 7px 0 2px; }
@@ -1289,6 +1322,8 @@
 
   @media (max-width: 520px) {
     .hero-days b { font-size: 56px; }
+    .hero-daily { max-width: 50%; }
+    .hero-daily em { font-size: 12px; }
     .stat-grid b { font-size: 17px; }
     .cat-table .row { grid-template-columns: minmax(0,1fr) 32px 32px 42px; }
   }
@@ -1332,6 +1367,10 @@
       <div class="hero-days">
         <b id="dashDays">—</b>
         <span>天<br>距考试</span>
+        <p class="hero-daily">
+          <small>每日一句</small>
+          <em id="dashDaily">今天也稳稳地往前走。</em>
+        </p>
       </div>
       <div class="hero-label" id="dashExamLabel">2027 注册岩土 · 专业考试</div>
       <div class="hero-progress"><div id="dashProgress"></div></div>
@@ -1412,7 +1451,7 @@
       </button>
       <button class="quick" type="button" id="quickExt">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
-        <span>公众号题<small>每周题图 → 入库</small></span>
+        <span>公众号题<small id="extQuickHint">每周题图 → 入库</small></span>
       </button>
     </div>
 
@@ -1772,6 +1811,8 @@
       <span class="spinner"></span><span>生成中，题目多时需要几十秒…</span>
     </div>
     <div class="sheet-actions">
+      <button id="printPacks" class="ghost" type="button">已打印的卷子</button>
+      <span class="grow"></span>
       <button id="printCancel" class="ghost">取消</button>
     </div>
   </div>
@@ -1794,6 +1835,22 @@
     <div class="sheet-actions">
       <button id="packCancel" class="ghost" type="button">取消</button>
       <button id="packSave" class="primary" type="button">保存，自动归档</button>
+    </div>
+  </div>
+</div>
+
+<div id="packListSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="packListTitle">
+  <div class="sheet-panel brief-panel">
+    <div class="sheet-head">
+      <h3 id="packListTitle">已打印的卷子</h3>
+      <span class="hint" id="packListHint"></span>
+    </div>
+    <p class="hint">选一张打印过的卷子录结果：默认都算做对，只标没做对的题和错因，其余自动归档。</p>
+    <div id="packList"></div>
+    <div class="sheet-actions">
+      <span class="hint">没登记过的打印文件也会从 data/exports/ 自动识别。</span>
+      <span class="grow"></span>
+      <button id="packListClose" class="ghost" type="button">关闭</button>
     </div>
   </div>
 </div>
@@ -1829,7 +1886,7 @@
       <h3 id="extTitle">公众号题 · 每周整理</h3>
       <span class="hint" id="extStats"></span>
     </div>
-    <p class="hint" id="extLead">每天一对。只存答案页也可以——答案页里已有完整题目和解答；页眉写「YYYY年M月D日作业」的都按案例收。</p>
+    <p class="hint" id="extLead">每天一对，也可以一次粘/选好几天的答案页——按页眉「YYYY年M月D日作业」自动拆成多组。只存答案页也可以：答案页里已有完整题目和解答。</p>
     <div class="ext-form">
       <label class="ext-file">题目图（可多张；只存答案页时可留空）
         <input id="extQFiles" type="file" accept="image/*" multiple>
@@ -1840,7 +1897,7 @@
       <div id="extPaste" class="ext-paste" tabindex="0">在微信里复制整页答案图（题目+解答），然后在这里按 Ctrl+V</div>
       <div class="toolbar wrap" style="margin:4px 0">
         <button id="extImport" class="primary" type="button">识别并入库</button>
-        <span class="hint" id="extImportState">只存答案页也行；约 6–10 秒/组</span>
+        <span class="hint" id="extImportState">只存答案页也行；一次多天会自动分组，约 6–10 秒/组</span>
       </div>
     </div>
     <div class="section-head">
@@ -3570,8 +3627,13 @@ function renderDetail() {
   if (!d) return;
   $("dQid").textContent = d.qid;
   $("dTimes").textContent = "错 " + d.times + " 次";
-  $("dWhere").textContent = [d.chapter, d.section, d.book]
-    .filter(Boolean).join(" · ");
+  const fromExt = (d.family || "").toUpperCase() === "W";
+  $("dWhere").textContent = fromExt
+    ? "公众号题"
+    : [d.chapter, d.section, d.book].filter(Boolean).join(" · ");
+  for (const id of ["dAsk", "dSpec", "dHandbook", "dPrint"]) {
+    $(id).classList.toggle("hidden", fromExt);
+  }
   $("dSchedule").textContent = d.status === "mastered"
     ? "已掌握 · 连续两次做对且间隔 ≥7 天"
     : "下次复习 " + shortDate(d.next_at)
@@ -3752,7 +3814,8 @@ function currentReviewItem() {
 }
 
 function isCaseItem(item) {
-  return !!item && ["C", "A", "M"].includes((item.family || "").toUpperCase());
+  return !!item
+    && ["C", "A", "M", "W"].includes((item.family || "").toUpperCase());
 }
 
 async function loadReviewToday() {
@@ -3832,6 +3895,59 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && homeFailed) loadHome();
 });
 
+// A local daily line: same quote all day on every device, no data involved.
+const DAILY_QUOTES = [
+  "不用想太远，先把今天这一页做扎实。",
+  "你不需要每天都很猛，只需要每天都在。",
+  "慢一点没关系，别停。",
+  "正确率会波动，习惯不会。",
+  "把不会的变成会的，就是全部的方法。",
+  "今天多做一道，考场少慌一秒。",
+  "书不会白读，题不会白做。",
+  "累了就少做一点，但别断。",
+  "你不是在熬时间，你是在攒把握。",
+  "把答案看懂的每一次，都算数。",
+  "稳定地做，比偶尔拼命更靠得住。",
+  "先把今天的复习做完，再去想以后。",
+  "会的稳住，不会的补上，分数就上来了。",
+  "每一道错题，都是提前暴露的坑。",
+  "今天的耐心，就是考场的从容。",
+  "进度可以慢，方向不能乱。",
+  "别和别人比，和上周的自己比。",
+  "做题时专注，休息时安心。",
+  "你正在把运气，一点点变成实力。",
+  "每天一点点，最后就是一大截。",
+  "把该做的做了，结果自然会来。",
+  "今天的这一页，算数。",
+  "别急，稳稳地往前走。",
+  "你已经走了很远了，接着走。",
+  "难走的路，通常是在往上走。",
+  "把注意力放回下一道题。",
+  "今天的状态不重要，今天有没有做才重要。",
+  "不用完美，只要继续。",
+  "给未来的自己，多存一点底气。",
+  "考试考的是积累，不是当天的情绪。",
+  "每一次坐回桌前，都是一次胜利。",
+  "把大目标拆成今天这一小步。",
+  "会的题别丢分，就是涨分。",
+  "今天也辛苦了，做完就好好休息。",
+  "你在为考试那天的自己铺路。",
+  "认真做完的题，会在考场上回来帮你。",
+  "不慌，你已经在路上了。",
+  "今天做完，就比昨天更有底。",
+];
+
+function dailyQuote() {
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.floor((today - Date.UTC(2026, 0, 1)) / 86400000);
+  const index = ((days % DAILY_QUOTES.length) + DAILY_QUOTES.length)
+    % DAILY_QUOTES.length;
+  return DAILY_QUOTES[index];
+}
+
+$("dashDaily").textContent = dailyQuote();
+
 function renderHome(d) {
   const c = d.countdown || {};
   const days = Math.max(0, c.days_left || 0);
@@ -3863,6 +3979,12 @@ function renderHome(d) {
   renderDashReview(d.review || { count: 0 });
   renderTodayPath();
   renderDashCategories(d.categories || []);
+  $("dashDaily").textContent = dailyQuote();
+  const ext = d.ext || {};
+  $("extQuickHint").textContent = ext.pending
+    ? "待做 " + ext.pending + " 组"
+      + (ext.latest_day ? " · 最近 " + ext.latest_day.slice(5) : "")
+    : (ext.total ? "全部做完" : "每周题图 → 入库");
   $("installCard").classList.toggle("hidden", !state.installPrompt);
 }
 
@@ -3927,7 +4049,21 @@ function todayReviewState() {
 
 function packCounts(pack) {
   const counts = (pack && pack.counts) || {};
-  return "复习 " + (counts.review || 0) + " + 新题 " + (counts.new || 0);
+  const parts = [];
+  if (counts.review) parts.push("复习 " + counts.review);
+  if (counts.new) parts.push("新题 " + counts.new);
+  return parts.length ? parts.join(" + ") : "0 题";
+}
+
+function packIsDaySheet(pack) {
+  return !pack || !pack.title || pack.title === "今日卷"
+    || pack.scope === "today";
+}
+
+function formatPackWhen(text) {
+  const m = String(text || "").match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  return m ? m[2] + "/" + m[3] + " " + m[4] + ":" + m[5] : String(text || "");
 }
 
 async function printToday(button) {
@@ -3968,16 +4104,19 @@ function renderTodayPath() {
   primary.className = "today-main";
 
   if (open) {
-    status.innerHTML = "<span>" + escapeHtml(openLabel) + "已打印："
+    const openName = open.title && !packIsDaySheet(open)
+      ? open.title : openLabel;
+    status.innerHTML = "<span>" + escapeHtml(openName) + "已打印："
       + escapeHtml(packCounts(open))
       + "</span><span>" + open.items.length + " 题</span>";
     if (lead) {
       lead.textContent = openOld
-        ? "这张卷是 " + open.day
+        ? (open.title && !packIsDaySheet(open)
+          ? open.title : "这张卷") + "是 " + open.day
           + " 打印的，做完补上核对：只标没做对的题和错因，其余自动归档。"
         : "做完这张卷，回来点「核对归档」：只标没做对的题和错因，其他自动处理。";
     }
-    primary.textContent = "核对" + (openOld ? " " + openLabel : "")
+    primary.textContent = "核对 " + openName
       + "（" + open.items.length + " 题）";
     primary.addEventListener("click", openDayPackSheet);
     if (count) count.textContent = openOld
@@ -4025,6 +4164,11 @@ function renderTodayPath() {
   hand.textContent = "补单题手写";
   hand.addEventListener("click", openHandSheet);
   links.appendChild(hand);
+  const packs = document.createElement("button");
+  packs.type = "button";
+  packs.textContent = "已打印的卷子";
+  packs.addEventListener("click", openPackList);
+  links.appendChild(packs);
   if (latest && latest.closed && !open) {
     const book = document.createElement("button");
     book.type = "button";
@@ -4065,9 +4209,13 @@ const PACK_RESULT_LABELS = {
   overtime: "超时",
 };
 
-async function openDayPackSheet() {
-  let pack = (state.home && state.home.day_pack
-    && state.home.day_pack.open) || null;
+async function openDayPackSheet(packOverride) {
+  let pack = (packOverride && Array.isArray(packOverride.items))
+    ? packOverride : null;
+  if (!pack) {
+    pack = (state.home && state.home.day_pack
+      && state.home.day_pack.open) || null;
+  }
   if (!pack) {
     try {
       const res = await fetch("/api/day-pack");
@@ -4102,11 +4250,12 @@ async function openDayPackSheet() {
   const todayPack = (state.home && state.home.day_pack
     && state.home.day_pack.today) || "";
   const oldPack = !!(todayPack && pack.day && pack.day !== todayPack);
-  $("packTitle").textContent = oldPack
-    ? "核对 " + pack.day.slice(5).replace("-", "/") + " 的卷"
-    : "核对今天的卷";
+  const dayLabel = pack.day ? pack.day.slice(5).replace("-", "/") : "";
+  $("packTitle").textContent = packIsDaySheet(pack)
+    ? (oldPack ? "核对 " + dayLabel + " 的卷" : "核对今天的卷")
+    : "核对 " + pack.title + (oldPack ? " · " + dayLabel : "");
   $("packHint").textContent = packCounts(pack)
-    + (oldPack ? " · " + pack.day + " 打印" : "");
+    + (pack.day ? " · " + pack.day + " 打印" : "");
   $("packPhotoPreview").classList.add("hidden");
   $("packPhotoPreview").removeAttribute("src");
   $("packPhotoState").textContent = "照片会随错题一起保存";
@@ -4125,13 +4274,14 @@ function renderPackItems() {
   if (!sheet) return;
   const box = $("packItems");
   box.innerHTML = "";
+  const isDaySheet = packIsDaySheet(sheet.pack);
   for (const role of ["review", "new"]) {
     const items = sheet.pack.items.filter((item) => item.role === role);
     if (!items.length) continue;
     const head = document.createElement("div");
     head.className = "pack-group";
-    head.textContent = (role === "review" ? "错题复习 " : "今日新题 ")
-      + items.length;
+    head.textContent = (role === "review" ? "错题复习 "
+      : (isDaySheet ? "今日新题 " : "新题 ")) + items.length;
     box.appendChild(head);
     for (const item of items) {
       const result = sheet.results[item.qid] || "correct";
@@ -4204,6 +4354,84 @@ $("packPhotoFile").addEventListener("change", async (event) => {
     $("packSave").disabled = false;
   }
 });
+
+// --- printed-paper picker -------------------------------------------------
+
+async function openPackList() {
+  closePrintSheet();
+  $("packListSheet").classList.remove("hidden");
+  $("packListHint").textContent = "";
+  $("packList").innerHTML =
+    '<div class="status"><span class="spinner"></span>读取已打印的卷子…</div>';
+  try {
+    const res = await fetch("/api/day-packs");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    state.packList = data.packs || [];
+    renderPackList();
+  } catch (err) {
+    $("packList").innerHTML =
+      '<div class="empty">读取失败：' + escapeHtml(err.message) + "</div>";
+  }
+}
+
+function closePackList() {
+  $("packListSheet").classList.add("hidden");
+}
+
+function renderPackList() {
+  const box = $("packList");
+  const packs = state.packList || [];
+  const openCount = packs.filter((pack) => !pack.closed).length;
+  $("packListHint").textContent = packs.length
+    ? "待核对 " + openCount + " 张 · 共 " + packs.length + " 张" : "";
+  box.innerHTML = "";
+  if (!packs.length) {
+    box.innerHTML =
+      '<div class="empty">还没有打印记录。打印任意一张卷子后会出现在这里。</div>';
+    return;
+  }
+  for (const pack of packs) {
+    const row = document.createElement("div");
+    row.className = "pack-list-row" + (pack.closed ? "" : " open");
+    const summary = pack.summary || {};
+    const wrongs = (summary.wrongs || []).length;
+    const main = document.createElement("span");
+    main.className = "main";
+    const title = document.createElement("b");
+    title.textContent = pack.title || "今日卷";
+    const meta = document.createElement("span");
+    meta.textContent = formatPackWhen(pack.created_at || pack.day)
+      + " · " + (pack.items || []).length + " 题 · " + packCounts(pack)
+      + (pack.closed && wrongs ? " · 错 " + wrongs + " 题" : "");
+    main.appendChild(title);
+    main.appendChild(meta);
+    row.appendChild(main);
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = pack.closed ? "已归档" : "待核对";
+    row.appendChild(badge);
+    if (!pack.closed) {
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "primary";
+      go.textContent = "录入结果";
+      go.addEventListener("click", () => {
+        closePackList();
+        openDayPackSheet(pack);
+      });
+      row.appendChild(go);
+    }
+    box.appendChild(row);
+  }
+}
+
+$("packListClose").addEventListener("click", closePackList);
+$("packListSheet").addEventListener("click", (event) => {
+  if (event.target === $("packListSheet")) closePackList();
+});
+$("printPacks").addEventListener("click", openPackList);
+
 // --- AI Q&A ---------------------------------------------------------------
 
 const QA_PROMPTS = [
@@ -4757,9 +4985,13 @@ $("packSave").addEventListener("click", async () => {
     const newInfo = summary.new || {};
     const reviewInfo = summary.review || {};
     closePackSheet();
-    toast("已归档：错 " + (summary.wrongs || []).length + " 题入本 · 复习 "
-      + (reviewInfo.total || 0) + " 题已排期 · 练习 "
-      + ((newInfo.total || 0) - (newInfo.skipped || 0)) + " 题自动记");
+    const parts = ["错 " + (summary.wrongs || []).length + " 题入本"];
+    if ((reviewInfo.total || 0) > 0) {
+      parts.push("复习 " + reviewInfo.total + " 题已排期");
+    }
+    const newAttempted = (newInfo.total || 0) - (newInfo.skipped || 0);
+    if (newAttempted > 0) parts.push("练习 " + newAttempted + " 题自动记");
+    toast("已归档：" + parts.join(" · "));
     if ((summary.warnings || []).length) {
       toast("有 " + summary.warnings.length + " 条复习未改排期，去复习页看看");
     }
@@ -9575,6 +9807,11 @@ function showReviewAnswer() {
   $("rAnswerWrap").classList.remove("hidden");
   $("rShowAnswer").classList.add("hidden");
   $("rAsk").classList.remove("hidden");
+  if ((item.family || "").toUpperCase() === "W") {
+    // W questions live outside the catalog Q&A index; keep the button out
+    // instead of opening a sheet that can only 404.
+    $("rAsk").classList.add("hidden");
+  }
   if (caseItem) {
     $("rWrong").classList.add("hidden");
     $("rRight").classList.add("hidden");
@@ -9903,6 +10140,12 @@ $("review").addEventListener("touchend", (e) => {
 
 let extItems = [];
 let extPasted = [];
+const EXT_RESULTS = {
+  fast: "会且快",
+  slow: "会但要算",
+  wrong: "做错",
+  skip: "放弃",
+};
 
 function extImageUrl(qid, role, index, thumb) {
   return "/api/ext/" + encodeURIComponent(qid) + "/image/" + role + "/" + index
@@ -9924,9 +10167,20 @@ function renderExtList() {
   box.innerHTML = rows.map((item) => {
     const q = item.question_images || [];
     const a = item.answer_images || [];
+    const daily = item.source === "wechat";
+    const result = daily ? (item.result || "") : "";
+    const badge = (daily ? (result ? EXT_RESULTS[result] : "未做") + " · " : "")
+      + (item.printed_at ? "已打印" : "未打印");
+    const resultBar = daily
+      ? '<div class="ext-result">' + Object.keys(EXT_RESULTS).map((key) =>
+        '<button type="button" class="ghost small'
+        + (result === key ? " on" : "") + '" data-ext-result="' + key
+        + '" data-ext-qid="' + escapeHtml(item.qid) + '">'
+        + EXT_RESULTS[key] + "</button>").join("") + "</div>"
+      : "";
     return '<div class="ext-item">'
       + '<div class="head"><b>' + escapeHtml(item.day + " · " + (item.title || "公众号题"))
-      + '</b><span class="badge">' + (item.printed_at ? "已打印" : "未打印")
+      + '</b><span class="badge">' + badge
       + "</span></div>"
       + '<div class="thumbs">'
       + (q.length ? '<img src="' + extImageUrl(item.qid, "q", 1, true) + '" alt="题目">' : "")
@@ -9937,10 +10191,14 @@ function renderExtList() {
       + escapeHtml(item.qid) + '">查看题 / 答案</button>'
       + '<span class="hint" style="align-self:center">题 ' + q.length
       + " 张 · 答 " + a.length + " 张</span>"
-      + "</div></div>";
+      + "</div>" + resultBar + "</div>";
   }).join("");
   for (const button of box.querySelectorAll("[data-ext-view]")) {
     button.addEventListener("click", () => openExtView(button.dataset.extView));
+  }
+  for (const button of box.querySelectorAll("[data-ext-result]")) {
+    button.addEventListener("click", () =>
+      markExtResult(button.dataset.extQid, button.dataset.extResult));
   }
 }
 
@@ -9950,8 +10208,9 @@ async function loadExt() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || res.statusText);
     extItems = data.items || [];
-    $("extStats").textContent = "共 " + (data.total || 0) + " 组 · 未打印 "
-      + (data.unprinted || 0) + " 组";
+    const summary = data.summary || {};
+    $("extStats").textContent = "共 " + (data.total || 0) + " 组 · 每日作业待做 "
+      + (summary.pending || 0) + " · 未打印 " + (data.unprinted || 0);
     $("extPrint").textContent = "打印未打印 (" + (data.unprinted || 0) + ")";
     $("extExamPrint").classList.toggle(
       "hidden", !extItems.some((item) => item.source === "wechat-exam-2026a")
@@ -10019,15 +10278,39 @@ async function importExt() {
     $("extAFiles").value = "";
     extPasted = [];
     extItems = data.items || [];
-    $("extImportState").textContent = "已入库：" + (data.item && data.item.qid
-      ? data.item.qid : "完成");
-    toast("已入库：" + (data.item && data.item.day ? data.item.day : "公众号题"));
+    const imported = data.imported || (data.item ? [data.item] : []);
+    const failed = data.failed || [];
+    const days = imported.map((row) => row.day).join("、");
+    $("extImportState").textContent = imported.length
+      ? "已入库 " + imported.length + " 组" + (days ? "：" + days : "")
+        + (failed.length ? "；未入库 " + failed.length + " 组（"
+          + failed[0].day + " · " + failed[0].reason + "）" : "")
+      : "未入库" + (failed.length ? "：" + failed[0].reason : "");
+    toast(imported.length ? "已入库：" + (days || "公众号题") : "未入库");
     loadExt();
   } catch (err) {
     $("extImportState").textContent = "导入失败：" + err.message;
     toast("导入失败：" + err.message);
   } finally {
     button.disabled = false;
+  }
+}
+
+async function markExtResult(qid, result) {
+  try {
+    const res = await fetch("/api/ext/" + encodeURIComponent(qid) + "/result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ result }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    toast("已记：" + (EXT_RESULTS[result] || result)
+      + (result === "fast" ? "" : " · 已进错题本，明天起排复习"));
+    loadExt();
+    loadHome();
+  } catch (err) {
+    toast("记录失败：" + err.message);
   }
 }
 
@@ -10588,7 +10871,7 @@ async function downloadPrint(scope) {
       : null;
     if (await runPrint(q, printDownloadName(scope), null, message)) {
       closePrintSheet();
-      if (scope === "today") loadHome();
+      await loadHome();
     }
   } finally {
     status.classList.add("hidden");
@@ -10819,6 +11102,8 @@ if (deep) {
   openBriefing().then(openManual).catch(() => {});
 } else if (tab === "print") {
   openPrintSheet();
+} else if (tab === "ext") {
+  openExtSheet();
 } else if (tab === "data") {
   const view = params.get("view") || "stats";
   const code = params.get("code");
