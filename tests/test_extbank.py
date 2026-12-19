@@ -1,5 +1,6 @@
 """WeChat daily-homework pairs: metadata, crop, storage, weekly PDF."""
 
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_Q = ROOT / "data" / "wechat_samples" / "640.png"
 SAMPLE_A = ROOT / "data" / "wechat_samples" / "6400.png"
 HAS_SAMPLE = SAMPLE_Q.exists() and SAMPLE_A.exists()
+# The print header stamps text with the Windows YaHei font file; Linux CI
+# skips the rendering test rather than installing a font it does not use.
+HAS_PRINT_FONT = os.path.exists(r"C:\Windows\Fonts\msyh.ttc")
 
 
 def rows(*values):
@@ -315,6 +319,7 @@ def test_review_grade_accepts_a_w_case(tmp_path):
     assert attempt["process_status"] == "process_right_result_right"
 
 
+@pytest.mark.skipif(not HAS_PRINT_FONT, reason="needs the Windows print font")
 def test_print_export_places_ext_pages(tmp_path):
     import pymupdf
 
