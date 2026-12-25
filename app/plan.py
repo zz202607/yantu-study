@@ -567,15 +567,16 @@ def qids_in_range(start, end):
 def week_drill(store, data_dir, settings=None, per_prototype=5, limit=30):
     """Select a printable drill for the current unfinished prototypes.
 
-    New questions are preferred; if a prototype already has enough wrong-book
-    entries, the remaining slots use active ones so the sheet is never empty.
-    No per-question practice log exists, so this deliberately does not claim
-    "not done before"; the user sees the qids on the cover.
+    New questions are preferred; a question answered correctly on an earlier
+    checked sheet is remembered in done_questions and never offered as new
+    again.  If a prototype's new pool is empty, the remaining slots use its
+    active wrong-book entries so the sheet is never empty.
     """
     data = overview(store, data_dir, settings)
     progress = store.plan_progress()
     snapshot = store.learning_snapshot()
     attempts = {row["qid"]: row for row in snapshot.get("attempts", [])}
+    done = set(store.done_questions())
     chosen = []
     tasks = []
     for key, label, tier, core in PROTOTYPES:
@@ -585,7 +586,10 @@ def week_drill(store, data_dir, settings=None, per_prototype=5, limit=30):
             continue
         start, end = PROTOTYPE_RANGES[key]
         qids = qids_in_range(start, end)
-        new = [qid for qid in qids if qid not in attempts]
+        new = [
+            qid for qid in qids
+            if qid not in attempts and qid not in done
+        ]
         active = [
             qid for qid in qids
             if qid in attempts and attempts[qid].get("status") != "mastered"

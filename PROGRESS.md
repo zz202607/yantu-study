@@ -2,8 +2,21 @@
 
 **一句话核心目标：把 11 本扫描题库变成「拍题号 → 秒出解析 → 自动归类错因」的本地错题本，服务一年后的注册岩土专业考试。**
 
-## 当前状态（2026-12-19）
+## 当前状态（2026-12-25）
 
+- **新题去重 + 时间多加量（12-25）**：今日卷不再反复出现 C3-12；做对的新题离开新题池
+  - 根因① `week_drill` 的新题池只排除错题本 attempts → 做对的新题永不入本、永远排头部；
+    ② 每次核对把整张卷「新题」都记进本周 practice_sessions → 周剩余变小 → 每日配额
+    `ceil(剩余/天数)` 越来越小（12-25 三张卷 7+5+3=15 实为 7 道唯一新题）
+  - schema 15 `done_questions`（qid/first_at/last_at/times）；从已归档卷回填 28 题
+    （role=new 且 对/超时；superseded 不算）；`week_drill` 新题池排除它，新题用尽再回退
+    active 错题；归档时重复题只报 `summary.repeat_new`、不计台账（`counted_new`）
+  - 「时间多」加量：`/api/print?scope=today&extra=N` 在配额上再加 N 题
+    （`briefing.day_sheet_new_count`）；今日卡「多打 5/10/20 题」、打印面板「今日卷加量」
+  - 真实库已迁移（备份 `wrongbook-20261225-before-schema15.db`）；删掉 12-25 两张重复卷
+    多记的台账行（16:5、17:3）→ 周 15→7、今日配额 2→5；隔离副本实打 extra=5 → 10 新题 0 重复
+  - pytest 454 全绿（+7）；CDP 无头 Edge 0 JS 异常；见
+    `docs/journal/2026-12-25-new-question-dedupe-and-extra.md`
 - **已打印卷子选着录入（12-19）**：不只认「今天的卷」，任意打印过的卷子都能选出来核对
   - 根因：只有 `scope=today` 写 `day_packs`；打印中心「本周任务卷」（scope=plan）
     只出 PDF 不登记，12-13 打印的第 5 周任务卷做完后无处录入

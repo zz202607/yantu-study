@@ -142,6 +142,29 @@ class DrillTest(unittest.TestCase):
         self.assertTrue(all(qid.startswith(("C3-", "C5-", "C8-", "C9-"))
                             for qid in data["qids"]))
 
+    def test_done_new_questions_leave_the_pool_for_good(self):
+        first = plan.week_drill(
+            self.store, self.tmp, SETTINGS, per_prototype=3, limit=3,
+        )
+        self.assertEqual(first["qids"], ["C3-8", "C3-9", "C3-10"])
+        self.store.mark_done_questions(first["qids"])
+        again = plan.week_drill(
+            self.store, self.tmp, SETTINGS, per_prototype=3, limit=3,
+        )
+        self.assertEqual(again["qids"], ["C3-11", "C3-12", "C3-13"])
+
+    def test_a_prototype_falls_back_to_active_wrongs_once_new_is_done(self):
+        # All of A1's range is done as new except one active wrong-book entry.
+        qids = plan.qids_in_range("C3-8", "C3-39")
+        self.store.mark_done_questions([qid for qid in qids if qid != "C3-15"])
+        self.store.add_attempts([
+            {"qid": "C3-15", "family": "C", "source": "batch"}])
+        data = plan.week_drill(
+            self.store, self.tmp, SETTINGS, per_prototype=3, limit=3,
+        )
+        self.assertEqual(data["qids"][0], "C3-15")
+        self.assertEqual(data["tasks"][0]["key"], "A1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1410,6 +1410,12 @@
         <button id="today30" type="button">30 分钟</button>
         <button id="today60" type="button">60 分钟</button>
       </div>
+      <div class="today-shortcuts today-more" id="todayMoreRow">
+        <span class="hint">今天时间多，想多做些：</span>
+        <button id="todayMore5" type="button">多打 5 题</button>
+        <button id="todayMore10" type="button">多打 10 题</button>
+        <button id="todayMore20" type="button">多打 20 题</button>
+      </div>
       <div class="today-extra" id="todayExtra"></div>
     </div>
 
@@ -1796,6 +1802,14 @@
         <option value="7" selected>7 天</option>
         <option value="5">5 天</option>
         <option value="3">3 天</option>
+      </select>
+    </label>
+    <label class="settings-field">今日卷加量
+      <select id="printExtra">
+        <option value="0" selected>不加（按每日配额）</option>
+        <option value="5">多 5 题</option>
+        <option value="10">多 10 题</option>
+        <option value="20">多 20 题</option>
       </select>
     </label>
     <label class="check"><input type="checkbox" id="printCover" checked> 封面任务单 + 结果回填格</label>
@@ -4093,8 +4107,9 @@ function renderTodayPath() {
   const links = document.createElement("div");
   links.className = "today-links";
   // While a sheet is waiting to be checked, do not invite a second print.
-  const shortcuts = document.querySelector(".today-shortcuts");
-  if (shortcuts) shortcuts.classList.toggle("hidden", !!open);
+  for (const row of document.querySelectorAll(".today-shortcuts")) {
+    row.classList.toggle("hidden", !!open);
+  }
 
   box.innerHTML = "";
   const status = document.createElement("div");
@@ -4990,7 +5005,11 @@ $("packSave").addEventListener("click", async () => {
       parts.push("复习 " + reviewInfo.total + " 题已排期");
     }
     const newAttempted = (newInfo.total || 0) - (newInfo.skipped || 0);
-    if (newAttempted > 0) parts.push("练习 " + newAttempted + " 题自动记");
+    const counted = summary.counted_new != null
+      ? Number(summary.counted_new) : newAttempted;
+    if (counted > 0) parts.push("练习 " + counted + " 题自动记");
+    const repeated = (summary.repeat_new || []).length;
+    if (repeated) parts.push("重复 " + repeated + " 题不重复计");
     toast("已归档：" + parts.join(" · "));
     if ((summary.warnings || []).length) {
       toast("有 " + summary.warnings.length + " 条复习未改排期，去复习页看看");
@@ -10640,6 +10659,10 @@ function printSheetQuery(scope) {
     const days = $("printWeekDays");
     q.set("days", (days && days.value) || "7");
   }
+  if (scope === "today") {
+    const extra = Number(($("printExtra") || {}).value || 0);
+    if (extra > 0) q.set("extra", String(extra));
+  }
   return q;
 }
 
@@ -10903,6 +10926,14 @@ $("briefHand").addEventListener("click", () => {
 for (const [id, minutes] of [["today30", 30], ["today60", 60]]) {
   $(id).addEventListener("click", () => {
     printScope("today", null, "今日卷-" + minutes + "分钟.pdf", { minutes })
+      .then((ok) => { if (ok) loadHome(); });
+  });
+}
+// A day with more time: print extra new questions on top of today's share.
+for (const [id, extra] of [["todayMore5", 5], ["todayMore10", 10],
+  ["todayMore20", 20]]) {
+  $(id).addEventListener("click", () => {
+    printScope("today", null, "今日卷-加量" + extra + "题.pdf", { extra })
       .then((ok) => { if (ok) loadHome(); });
   });
 }

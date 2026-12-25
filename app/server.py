@@ -2130,12 +2130,14 @@ def print_questions(
     cover: int = 0,
     per_prototype: int = 5,
     minutes: int = 0,
+    extra: int = 0,
     jpeg_dpi: int = 300,
     jpeg_quality: int = 90,
 ):
     """One-click A4 sheet: question pages first, answers on their own pages."""
     scope = (scope or "filter").lower()
     cover_data = None
+    bonus = 0
     review_session = None
     pack_session_id = None
     sections = None
@@ -2200,6 +2202,12 @@ def print_questions(
             minutes = max(0, min(int(minutes or 0), 180))
         except (TypeError, ValueError):
             minutes = 0
+        # Extra questions for a day with more time: adds to the daily share
+        # instead of replacing it, so the weekly target still holds.
+        try:
+            extra = max(0, min(int(extra or 0), TODAY_MAX_QUESTIONS))
+        except (TypeError, ValueError):
+            extra = 0
         # Freeze the review queue when the sheet is printed: the pack stores
         # that session so checking the paper can grade it without re-entering
         # the review flow.
@@ -2216,15 +2224,18 @@ def print_questions(
             plan_view = study_plan.overview(
                 store, DATA, settings_store.load(), baseline=baseline_view())
             daily = briefing_app.daily_new_quota(plan_view, len(review_qids))
-            if daily:
+            want = briefing_app.day_sheet_new_count(
+                plan_view, len(review_qids), extra)
+            if want:
                 selection = study_plan.week_drill(
                     store, DATA, settings_store.load(),
-                    per_prototype=per_prototype, limit=MAX_QUESTIONS,
+                    per_prototype=per_prototype,
+                    limit=min(TODAY_MAX_QUESTIONS, max(want, MAX_QUESTIONS)),
                 )
                 seen = set(review_qids)
                 new_qids = [
                     qid for qid in selection["qids"] if qid not in seen
-                ][:daily]
+                ][:want]
         except Exception:  # noqa: BLE001 - the review part still prints
             new_qids, daily = [], 0
         sections, cover_data = day_pack(
@@ -2232,6 +2243,14 @@ def print_questions(
             minutes=minutes)
         if not sections:
             raise HTTPException(404, "今天没有要打印的题")
+        printed_new = 0
+        for section in sections:
+            if section.get("short") == "新":
+                printed_new = len(section["qids"])
+        bonus = max(0, printed_new - daily)
+        if bonus:
+            cover_data["tasks"].append(
+                {"label": "加量 %d 题（今天时间多）" % bonus})
         title = "今日卷"
     elif scope == "recent":
         qids = [
@@ -2400,6 +2419,8 @@ def print_questions(
         stats["truncated"] = dropped
     if scope == "today" and minutes:
         stats["minutes"] = minutes
+    if scope == "today" and bonus:
+        stats["extra"] = bonus
     response = FileResponse(out, media_type="application/pdf", filename=out.name)
     response.headers["X-Print-Stats"] = json.dumps(stats, ensure_ascii=True)
     response.headers["X-Print-Filename"] = quote(out.name, safe="")
