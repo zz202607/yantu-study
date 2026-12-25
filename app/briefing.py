@@ -235,6 +235,20 @@ def daily_new_quota(plan, review_count=0, now=None):
     return min(share, fitted)
 
 
+def day_sheet_new_count(plan, review_count=0, extra=0, now=None):
+    """New questions on today's sheet: the daily share plus an explicit extra.
+
+    `extra` is the "more time today" lever: it sits on top of the share and is
+    not squeezed by the daily minute budget or by a finished weekly target,
+    because the user is explicitly asking for more work.
+    """
+    try:
+        bonus = max(0, int(extra or 0))
+    except (TypeError, ValueError):
+        bonus = 0
+    return daily_new_quota(plan, review_count, now) + bonus
+
+
 def _plan_task(plan, activity, now, review_count=0, pack=None):
     """New-question volume from the weekly plan, spread over the days left."""
     week = (plan or {}).get("week") or {}

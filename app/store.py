@@ -271,6 +271,17 @@ CREATE TABLE IF NOT EXISTS day_packs (
     summary TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_day_packs_day ON day_packs(day DESC, id DESC);
+-- New questions answered on a checked sheet.  A wrong answer enters
+-- `attempts` (the wrong book) and is scheduled; a right answer used to leave
+-- no trace at all, so the prototype drill kept handing out the same first
+-- questions.  This remembers the right ones so the new-question pool never
+-- repeats them.  `times` counts how often the same qid was checked as done.
+CREATE TABLE IF NOT EXISTS done_questions (
+    qid TEXT PRIMARY KEY,
+    first_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    times INTEGER NOT NULL DEFAULT 1
+);
 -- External questions: the WeChat daily homework pairs (question page + answer
 -- page).  Images live under data/ext/<qid>/; this table only indexes them.
 CREATE TABLE IF NOT EXISTS ext_questions (
@@ -455,6 +466,46 @@ def _exif_taken_at(img):
         return None
 
 
+def _backfill_done_questions(conn):
+    """Seed done_questions from sheets that were already checked (schema 15).
+
+    Superseded packs carry no per-item result, so they contribute nothing here.
+    Idempotent: INSERT OR IGNORE keeps an existing row.
+    """
+    done = {}
+    for row in conn.execute(
+        "SELECT items, closed_at FROM day_packs WHERE closed_at IS NOT NULL"
+    ):
+        try:
+            items = json.loads(row["items"] or "[]")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(items, list):
+            continue
+        stamp = row["closed_at"] or ""
+        for item in items:
+            if not isinstance(item, dict) or item.get("role") != "new":
+                continue
+            if item.get("result") not in ("correct", "overtime"):
+                continue
+            qid = str(item.get("qid") or "").strip().upper()
+            if not qid:
+                continue
+            seen = done.get(qid)
+            if seen is None:
+                done[qid] = [stamp, stamp, 1]
+            else:
+                seen[0] = min(seen[0], stamp)
+                seen[1] = max(seen[1], stamp)
+                seen[2] += 1
+    for qid, (first, last, times) in done.items():
+        conn.execute(
+            "INSERT OR IGNORE INTO done_questions"
+            " (qid, first_at, last_at, times) VALUES (?, ?, ?, ?)",
+            (qid, first, last, times),
+        )
+
+
 class Store:
     def __init__(self, data_dir):
         self.root = Path(data_dir)
@@ -583,8 +634,20 @@ class Store:
                 "ALTER TABLE day_packs"
                 " ADD COLUMN filename TEXT NOT NULL DEFAULT ''"
             )
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = 'schema_version'"
+        ).fetchone()
+        try:
+            version = int(row["value"]) if row else 0
+        except (TypeError, ValueError):
+            version = 0
+        if version < 15:
+            # Correct new questions left no trace before schema 15, so the
+            # drill kept offering the same ones.  Seed the memory from the
+            # sheets that were already checked; runs once per database.
+            _backfill_done_questions(conn)
         conn.execute(
-            "UPDATE meta SET value = '14' WHERE key = 'schema_version'"
+            "UPDATE meta SET value = '15' WHERE key = 'schema_version'"
         )
 
     # -- photos -----------------------------------------------------------
@@ -1600,6 +1663,66 @@ class Store:
                 return self._day_pack_dict(row)
             finally:
                 conn.close()
+
+    def done_questions(self):
+        """qids already answered as new questions on a checked sheet."""
+        conn = self._connect()
+        try:
+            return {
+                row["qid"]: {
+                    "first_at": row["first_at"],
+                    "last_at": row["last_at"],
+                    "times": row["times"],
+                }
+                for row in conn.execute(
+                    "SELECT qid, first_at, last_at, times FROM done_questions"
+                )
+            }
+        finally:
+            conn.close()
+
+    def mark_done_questions(self, qids, at=None):
+        """Remember new questions answered correctly so the drill skips them.
+
+        Returns the qids this call recorded for the first time.
+        """
+        clean = []
+        for qid in qids or ():
+            key = str(qid).strip().upper()
+            if key and key not in clean:
+                clean.append(key)
+        if not clean:
+            return []
+        stamp = now_iso(at)
+        fresh = []
+        with self._lock:
+            conn = self._connect()
+            try:
+                with conn:
+                    existing = {
+                        row["qid"] for row in conn.execute(
+                            "SELECT qid FROM done_questions WHERE qid IN (%s)"
+                            % ",".join("?" for _ in clean),
+                            clean,
+                        )
+                    }
+                    for qid in clean:
+                        if qid in existing:
+                            conn.execute(
+                                "UPDATE done_questions SET last_at = ?,"
+                                " times = times + 1 WHERE qid = ?",
+                                (stamp, qid),
+                            )
+                        else:
+                            fresh.append(qid)
+                            conn.execute(
+                                "INSERT INTO done_questions (qid, first_at,"
+                                " last_at, times) VALUES (?, ?, ?, 1)",
+                                (qid, stamp, stamp),
+                            )
+            finally:
+                conn.close()
+        return fresh
 
     def reviewed_since(self, qids, since):
         """Which of these questions already got a verdict at or after `since`."""

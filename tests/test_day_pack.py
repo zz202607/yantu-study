@@ -7,6 +7,7 @@ row, photo attachment, and one-shot closing.
 
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -117,6 +118,54 @@ class DayPackTest(unittest.TestCase):
             {"C3-11": "correct", "C3-12": "wrong", "Z1-2": "overtime",
              "Z1-3": "correct", "Z1-4": "correct"},
         )
+
+    def test_correct_new_answers_are_remembered_as_done(self):
+        _, pack = self.seed()
+        apply_results(
+            self.store, pack,
+            [
+                {"qid": "Z1-2", "result": "wrong", "tags": ["concept"]},
+                {"qid": "Z1-3", "result": "skipped"},
+                {"qid": "Z1-4", "result": "overtime"},
+            ],
+        )
+        done = self.store.done_questions()
+        self.assertIn("Z1-4", done)          # overtime still counts as done
+        self.assertNotIn("Z1-2", done)       # wrong goes to the wrong book
+        self.assertNotIn("Z1-3", done)       # skipped was not done
+        self.assertNotIn("C3-11", done)      # review answers are not "new"
+        self.assertNotIn("C3-12", done)
+
+    def test_repeated_new_questions_are_not_counted_twice(self):
+        _, first = self.seed()
+        apply_results(self.store, first, [])
+        self.assertEqual(
+            self.store.list_practice_sessions()[0]["attempted"], 3)
+
+        again = self.store.save_day_pack([
+            {"qid": "Z1-2", "role": "new"},
+            {"qid": "Z1-3", "role": "new"},
+            {"qid": "Z1-5", "role": "new"},
+        ])
+        outcome = apply_results(self.store, again, [])
+        summary = outcome["summary"]
+        self.assertEqual(summary["repeat_new"], ["Z1-2", "Z1-3"])
+        self.assertEqual(summary["counted_new"], 1)
+        rows = self.store.list_practice_sessions()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["attempted"], 1)   # only Z1-5 is new credit
+        self.assertEqual(rows[0]["correct"], 1)
+        self.assertEqual(self.store.done_questions()["Z1-2"]["times"], 2)
+
+    def test_an_all_repeat_sheet_adds_no_practice_row(self):
+        _, first = self.seed()
+        apply_results(self.store, first, [])
+        again = self.store.save_day_pack(
+            [{"qid": "Z1-2", "role": "new"}])
+        outcome = apply_results(self.store, again, [])
+        self.assertEqual(outcome["summary"]["counted_new"], 0)
+        self.assertIsNone(outcome["summary"]["practice_id"])
+        self.assertEqual(len(self.store.list_practice_sessions()), 1)
 
     def test_photo_lands_on_the_pack_and_the_new_wrong(self):
         _, pack = self.seed()
@@ -376,6 +425,38 @@ class PrintedSheetTest(unittest.TestCase):
         self.assertEqual(practice["correct"], 1)
         self.assertEqual(practice["abandoned"], 0)
         self.assertEqual(outcome["summary"]["wrongs"], ["C3-12"])
+
+    def test_schema_15_backfills_done_questions_from_closed_sheets(self):
+        data_dir = os.path.join(self.tmp, "data")
+        # An untouched plan sheet replaced by a newer print: superseded, no
+        # per-item results, so its questions must not become "done".
+        stale = self.store.save_day_pack(
+            [{"qid": "C3-15", "role": "new"}],
+            title="第 5 周任务卷", scope="plan", day="2026-12-13")
+        pack = self.store.save_day_pack(
+            [{"qid": "C3-12", "role": "new"},
+             {"qid": "C3-18", "role": "new"},
+             {"qid": "C3-19", "role": "new"}],
+            title="第 5 周任务卷", scope="plan", day="2026-12-13")
+        self.assertTrue(self.store.day_pack(stale["id"])["closed"])
+        apply_results(self.store, pack, [
+            {"qid": "C3-18", "result": "wrong", "tags": ["calc"]},
+            {"qid": "C3-19", "result": "skipped"},
+        ])
+        conn = sqlite3.connect(self.store.db_path)
+        conn.execute("DELETE FROM done_questions")
+        conn.execute(
+            "UPDATE meta SET value = '14' WHERE key = 'schema_version'")
+        conn.commit()
+        conn.close()
+
+        reopened = Store(data_dir)
+        self.assertEqual(set(reopened.done_questions()), {"C3-12"})
+        with sqlite3.connect(self.store.db_path) as check:
+            version = check.execute(
+                "SELECT value FROM meta WHERE key = 'schema_version'"
+            ).fetchone()[0]
+        self.assertEqual(version, "15")
 
     def test_sheet_items_classify_review_and_new(self):
         session = {"id": 7, "finished": False,

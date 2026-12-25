@@ -8,6 +8,7 @@ from app.briefing import (
     daily_budget,
     daily_new_quota,
     daily_new_target,
+    day_sheet_new_count,
 )
 from app.settings import Settings
 from app.store import Store
@@ -283,6 +284,21 @@ def test_daily_quota_without_a_config_keeps_the_weekly_share():
     plan = {"week": {"target": 20, "attempted": 0}}
     sunday = datetime(2026, 11, 8, 9, 0, tzinfo=TZ)
     assert daily_new_quota(plan, 16, sunday) == 20
+
+
+def test_day_sheet_new_count_adds_the_explicit_extra():
+    plan = {
+        "week": {"target": 20, "attempted": 0},
+        "config": {"weekly_hours": 11},
+    }
+    sunday = datetime(2026, 11, 8, 9, 0, tzinfo=TZ)
+    assert day_sheet_new_count(plan, 16, 0, sunday) == 6
+    assert day_sheet_new_count(plan, 16, 5, sunday) == 11
+    assert day_sheet_new_count(plan, 16, -3, sunday) == 6
+    # A finished week still honours an explicit "more time today" request.
+    done = {"week": {"target": 20, "attempted": 20},
+            "config": {"weekly_hours": 11}}
+    assert day_sheet_new_count(done, 0, 10, sunday) == 10
 
 
 def test_daily_budget_comes_from_weekly_hours():

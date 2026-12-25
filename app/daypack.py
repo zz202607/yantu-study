@@ -256,6 +256,9 @@ def apply_results(store, pack, results, photo_sha=None, now=None):
             order.get(item["qid"], len(order)),
         ),
     )
+    # What was already answered as a new question on an earlier checked
+    # sheet; repeats still get graded and filed but must not count again.
+    done_before = set(store.done_questions())
     summary = {
         "review": {"total": 0, "correct": 0, "wrong": 0, "skipped": 0},
         "new": {"total": 0, "correct": 0, "wrong": 0, "skipped": 0,
@@ -331,20 +334,44 @@ def apply_results(store, pack, results, photo_sha=None, now=None):
             summary["warnings"].append(
                 "%s：%s" % (row.get("qid"), row.get("detail")))
 
-    new = summary["new"]
-    attempted = new["total"] - new["skipped"]
+    # Repeats (a qid already done on an earlier sheet) are reported but not
+    # credited to the weekly new-question target a second time.
+    repeat_new = [
+        item["qid"] for item in merged
+        if item["role"] == "new" and item["qid"] in done_before
+    ]
+    fresh = [
+        item for item in merged
+        if item["role"] == "new" and item["qid"] not in done_before
+    ]
+    fresh_skipped = sum(1 for item in fresh if item["result"] == "skipped")
+    fresh_correct = sum(
+        1 for item in fresh if item["result"] in ("correct", "overtime")
+    )
+    fresh_overtime = sum(1 for item in fresh if item["result"] == "overtime")
+    attempted = len(fresh) - fresh_skipped
+    summary["repeat_new"] = repeat_new
+    summary["counted_new"] = attempted
+
+    moment = now if isinstance(now, datetime) else datetime.now().astimezone()
+    done_now = [
+        item["qid"] for item in merged
+        if item["role"] == "new" and item["result"] in ("correct", "overtime")
+    ]
+    if done_now:
+        store.mark_done_questions(done_now, at=moment)
+
     if attempted > 0:
         # The sitting belongs to the day the results are checked: a weekly
         # sheet printed last week but done today counts toward today's week.
-        moment = now if isinstance(now, datetime) else datetime.now().astimezone()
         practice = store.add_practice_session(
             day=moment.strftime("%Y-%m-%d"),
             source="paper",
             category="mixed",
             attempted=attempted,
-            correct=new["correct"],
-            abandoned=new["skipped"],
-            overtime=new["overtime"],
+            correct=fresh_correct,
+            abandoned=fresh_skipped,
+            overtime=fresh_overtime,
             minutes=0,
             note="%s自动归档" % (pack.get("title") or "今日卷"),
         )
