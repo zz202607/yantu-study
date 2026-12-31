@@ -10,6 +10,8 @@ import json
 import re
 from pathlib import Path
 
+from app.curriculum import exam_year_tier
+
 QID_RE = re.compile(r"^(?:[CZ]\d{1,2}-\d{1,3}|[AK]\d{4}-[A-Z]-\d{1,3}|M\d{1,2}-\d{1,3})$")
 CHAPTER_RE = re.compile(r"^([CZ])(\d{1,2})-(\d{1,3})$")
 EXAM_RE = re.compile(r"^([AK])(\d{4})-([A-Z])-(\d{1,3})$")
@@ -118,6 +120,8 @@ class Catalog:
             "chapter": "",
             "section": "",
             "book": "",
+            "tier": "",
+            "tier_label": "",
         }
         if fam in "CZ":
             chap = CHAPTER_RE.match(qid)
@@ -152,6 +156,15 @@ class Catalog:
             label = "案例真题" if fam == "A" else "知识真题"
             session = SESSION_NAME.get(letter, "%s卷" % letter)
             info["chapter"] = "%s %s · %s" % (year, label, session)
+            if fam == "A":
+                # 2018 前偏易 / 2018–2023 近年 / 2024–2026 当前难度; the
+                # knowledge papers (K) get no tier -- that split was only
+                # confirmed for the case papers.
+                tier = exam_year_tier(year)
+                if tier:
+                    info["tier"] = tier["key"]
+                    info["tier_label"] = tier["label"]
+                    info["chapter"] += " · " + tier["label"]
             entry = self.lookup["exam"].get(qid) or {}
             info["book"] = self.short_book(entry.get("book", ""))
             return info

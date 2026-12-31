@@ -2,8 +2,53 @@
 
 **一句话核心目标：把 11 本扫描题库变成「拍题号 → 秒出解析 → 自动归类错因」的本地错题本，服务一年后的注册岩土专业考试。**
 
-## 当前状态（2026-12-25）
+## 当前状态（2026-12-31）
 
+- **知识卷：K 答案键 + 客观判分 + 知识卷诊断（12-31）**：第一天专业知识 26 张卷能做了
+  - 2026 实考：知识 98/200（差 22）、案例 48/100（差 12），两科同年要过 → 2027 重来；
+    先做 K 答案键 + 判分（诊断），第二件「知识真题→条文」足迹未做
+  - `tools/extract_k_answers.py`：OCR 231 张答案页（120 dpi，整行，缓存
+    `.cache/k_answers/`，重跑 2 s）→ `index/k_answer_keys.json` 26 卷（2013–2025 × 2 +
+    2022R），70 题：1–40 单选 1 分、41–70 多选 2 分；放宽 ANS_RE（`64.66【答案】`）；
+    手读修正 `2018-A-67=ABC`、`2019-A-34=B`、`2024-P-2=D`；exempt 4 题
+    （2014-P 33/38 过时不做、2018-A 31 单选印 AB、2021-P 23 无选项）不计分
+  - `app/knowledge.py`：papers / quiz_paper（不出答案）/ score_paper（objective；
+    exempt 不入 key）；schema 16 `knowledge_runs`；`SOURCES` 加 `quiz`
+  - API：`GET /api/knowledge`、`GET /api/knowledge/{paper}`、`POST /api/knowledge/score`、
+    `DELETE /api/knowledge/runs/{id}`、`POST /api/knowledge/wrongs`（错题入本 source=quiz）
+  - 前端：计划页「知识卷 · 第一天（专业知识）」面板 + 答题 sheet（题目裁图、A–D 选项、
+    单选自动跳题、多选可多选、70 格进度、交卷）+ 结果 sheet（总分/单选/多选、
+    每半 60 等值线、错题你的 vs 答案、错题入本）+ 历史可删
+  - pytest **479 全绿**（+9 `tests/test_knowledge.py`）；CDP 无头 Edge 390×844 25 项 PASS；
+    真实库已迁 schema 16；8000 已重启 `/api/knowledge` 26 卷；见
+    `docs/journal/2026-12-31-knowledge-paper-scoring.md`
+- **真题难度分档（12-31）**：2018 前偏易 / 2018–2023 近年 / 2024–2026 当前难度（_ming 确认）
+  - `curriculum.EXAM_TIERS` + `exam_year_tier()`；`catalog.describe()` 对 A 真题 chapter
+    加后缀（`2025 案例真题 · 上午卷 · 当前难度`）+ `tier`/`tier_label`（K 不标）
+  - `mock.review().tier` / `mock.overview().year_tiers`/`tiers`；整卷模拟年份下拉带档
+    （`2026 · 当前难度`）+ 难度档说明；复盘标题带档；**偏题识别**补「没认出来」清单
+    （#seq + 考点，来自 bias.items）；复测 2024 提示当前难度档
+  - 阶段文案：强化期 `A/B 原型 + 2018–2023 真题按类别（2012–2017 当原型练习）`；
+    套卷期 `2019–2026 真题 + 每周 1–2 套限时`；`docs/study-plan.md` 加难度分档一节
+  - 每周小时数：_ming 已自己调到 **20**（data/plan.json）→ 周题量 36/58/69/100、
+    每日预算 171 分钟；本阶段 expected 按新口径重算 288 → 进度显示 42%（分母变了，不是退步）
+  - pytest **470 全绿**（+4）；CDP 无头 Edge 390×844 14 项 PASS（隔离副本 8011 种了
+    一场 2026 上午模拟）；见 `docs/journal/2026-12-31-exam-difficulty-tiers.md`
+- **全景版面（12-31）**：数据页第一位「全景」并设为默认 view；一眼看到整体计划 + 现在的位置 + 题库覆盖
+  - `Store.covered_qids()` 并集：已归档未顶替卷 items、错题本、`done_questions`、
+    `baseline_items`、`drill_items`、`review_log`、外库已标结果（open/superseded/未做不算）
+  - `app/overview.py` + `GET /api/overview`：五阶段时间线（done/current/upcoming，周题量按
+    `weekly_hours` 缩放）、过线算术三档（25/18/7 → 36 题 ≈ 73 分）、按族/篇/年份覆盖
+    （C1–C10 带权重与必拿）、外库 88、学习证据（卷子/错题本/复习/台账/伴读）、
+    里程碑（2025 基线 done；2024 复测 12-15 已过 16 天 overdue）
+  - 前端：数据页默认 `overview`（`?tab=data` 和 `?tab=data&view=overview` 都进全景）；
+    首页 hero「全景 ›」入口；按篇点击 → 规范地图；「去复测」→ 计划页 `#planRetest`；
+    基线/练习保存后全景同步刷新
+  - 真实数据：已覆盖 132 / 8,826（C3 62/273、C4 10/227、C5 10/248、A2025 50/50）；
+    21 张卷 297 题次、错题 67（掌握 51）、复习 172 次 78%、伴读 19/67 站；基础期 8/16 周 121/160（76%）
+  - pytest **466 全绿**（+12，`tests/test_overview.py`）；CDP 无头 Edge 390×844 42 项 PASS，
+    0 JS 异常、无横向溢出；服务已重启（8000 `/api/overview` 200）；见
+    `docs/journal/2026-12-31-overview-board.md`
 - **新题去重 + 时间多加量（12-25）**：今日卷不再反复出现 C3-12；做对的新题离开新题池
   - 根因① `week_drill` 的新题池只排除错题本 attempts → 做对的新题永不入本、永远排头部；
     ② 每次核对把整张卷「新题」都记进本周 practice_sessions → 周剩余变小 → 每日配额

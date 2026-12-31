@@ -36,7 +36,7 @@ TAGS = {
 }
 TAG_KEYS = tuple(TAGS)
 STATUSES = ("active", "mastered")
-SOURCES = ("batch", "single", "import", "paper", "ext")
+SOURCES = ("batch", "single", "import", "paper", "ext", "quiz")
 # Results a WeChat daily-homework group can be marked with.  An empty value
 # means "not done yet"; every other value is a finished attempt.
 EXT_RESULTS = ("fast", "slow", "wrong", "skip")
@@ -385,6 +385,26 @@ CREATE TABLE IF NOT EXISTS mock_items (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (run_id, qid)
 );
+-- Day-1 knowledge papers (专业知识): objective scoring against the OCR key.
+-- One row per submitted paper; the answers map is kept so a result can be
+-- re-opened without re-typing, and the counts make the history list cheap.
+CREATE TABLE IF NOT EXISTS knowledge_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paper TEXT NOT NULL,
+    day TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    score INTEGER NOT NULL DEFAULT 0,
+    max_score INTEGER NOT NULL DEFAULT 100,
+    answered INTEGER NOT NULL DEFAULT 0,
+    correct INTEGER NOT NULL DEFAULT 0,
+    single_correct INTEGER NOT NULL DEFAULT 0,
+    single_total INTEGER NOT NULL DEFAULT 40,
+    multi_correct INTEGER NOT NULL DEFAULT 0,
+    multi_total INTEGER NOT NULL DEFAULT 30,
+    answers TEXT NOT NULL DEFAULT '{}',
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_day ON knowledge_runs(day DESC, id DESC);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '4');
 """
 
@@ -647,7 +667,7 @@ class Store:
             # sheets that were already checked; runs once per database.
             _backfill_done_questions(conn)
         conn.execute(
-            "UPDATE meta SET value = '15' WHERE key = 'schema_version'"
+            "UPDATE meta SET value = '16' WHERE key = 'schema_version'"
         )
 
     # -- photos -----------------------------------------------------------
@@ -1723,6 +1743,39 @@ class Store:
             finally:
                 conn.close()
         return fresh
+
+    def covered_qids(self):
+        """Every qid with a real practice record -> sorted source kinds.
+
+        Only evidence that something was actually done counts: a closed
+        (never superseded) printed sheet, a wrong-book row, the done-new
+        memory, a baseline item, a timed-drill item, a review log row, or a
+        WeChat homework marked done.  Imported-but-untouched questions (e.g.
+        the 2026 exam papers in the ext bank) are not covered.
+        """
+        found = {}
+        for pack in self.list_day_packs(limit=500):
+            if not pack["closed"]:
+                continue
+            for item in pack["items"]:
+                found.setdefault(item["qid"], set()).add("pack")
+        conn = self._connect()
+        try:
+            queries = (
+                ("wrong", "SELECT qid FROM attempts"),
+                ("done", "SELECT qid FROM done_questions"),
+                ("baseline", "SELECT qid FROM baseline_items"),
+                ("drill", "SELECT qid FROM drill_items"),
+                ("review", "SELECT DISTINCT qid FROM review_log"),
+                ("ext", "SELECT qid FROM ext_questions"
+                        " WHERE done_at IS NOT NULL"),
+            )
+            for kind, sql in queries:
+                for row in conn.execute(sql):
+                    found.setdefault(row["qid"], set()).add(kind)
+        finally:
+            conn.close()
+        return {qid: sorted(kinds) for qid, kinds in found.items()}
 
     def reviewed_since(self, qids, since):
         """Which of these questions already got a verdict at or after `since`."""
@@ -3627,6 +3680,115 @@ class Store:
                 with conn:
                     cur = conn.execute(
                         "DELETE FROM qa_threads WHERE qid = ?", (qid,)
+                    )
+                return cur.rowcount > 0
+            finally:
+                conn.close()
+
+    # -- day-1 knowledge papers (objective scoring) -----------------------
+
+    @staticmethod
+    def _knowledge_dict(row):
+        if not row:
+            return None
+
+        def load(value):
+            try:
+                return json.loads(value) if value else {}
+            except (TypeError, ValueError):
+                return {}
+
+        return {
+            "id": row["id"],
+            "paper": row["paper"],
+            "day": row["day"],
+            "created_at": row["created_at"],
+            "score": row["score"],
+            "max_score": row["max_score"],
+            "answered": row["answered"],
+            "correct": row["correct"],
+            "single_correct": row["single_correct"],
+            "single_total": row["single_total"],
+            "multi_correct": row["multi_correct"],
+            "multi_total": row["multi_total"],
+            "answers": load(row["answers"]),
+            "note": row["note"],
+        }
+
+    def add_knowledge_run(self, paper, score, max_score, answered, correct,
+                          single_correct, single_total, multi_correct,
+                          multi_total, answers=None, note="", day=None,
+                          now=None):
+        """Store one submitted knowledge paper (objective score)."""
+        paper = str(paper or "").strip().upper()
+        if not paper:
+            raise ValueError("缺少试卷编号")
+        day = str(day or _local_day(now))[:10]
+        try:
+            datetime.fromisoformat(day)
+        except ValueError:
+            raise ValueError("日期应为 YYYY-MM-DD")
+        stamp = now_iso(now)
+        clean_answers = {}
+        for qid, value in (answers or {}).items():
+            key = str(qid).strip().upper()
+            text = str(value or "").strip().upper()
+            if key and text:
+                clean_answers[key] = text
+        with self._lock:
+            conn = self._connect()
+            try:
+                with conn:
+                    cur = conn.execute(
+                        "INSERT INTO knowledge_runs"
+                        " (paper, day, created_at, score, max_score, answered,"
+                        "  correct, single_correct, single_total,"
+                        "  multi_correct, multi_total, answers, note)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (paper, day, stamp, int(score), int(max_score),
+                         int(answered), int(correct), int(single_correct),
+                         int(single_total), int(multi_correct),
+                         int(multi_total),
+                         json.dumps(clean_answers, ensure_ascii=False),
+                         _clean_note(note) or ""),
+                    )
+                    row = conn.execute(
+                        "SELECT * FROM knowledge_runs WHERE id = ?",
+                        (cur.lastrowid,),
+                    ).fetchone()
+                return self._knowledge_dict(row)
+            finally:
+                conn.close()
+
+    def list_knowledge_runs(self, limit=20):
+        limit = max(1, min(int(limit or 20), 200))
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM knowledge_runs ORDER BY day DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [self._knowledge_dict(row) for row in rows]
+
+    def knowledge_run(self, run_id):
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM knowledge_runs WHERE id = ?", (int(run_id),)
+            ).fetchone()
+        finally:
+            conn.close()
+        return self._knowledge_dict(row)
+
+    def delete_knowledge_run(self, run_id):
+        with self._lock:
+            conn = self._connect()
+            try:
+                with conn:
+                    cur = conn.execute(
+                        "DELETE FROM knowledge_runs WHERE id = ?", (int(run_id),)
                     )
                 return cur.rowcount > 0
             finally:

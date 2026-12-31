@@ -456,7 +456,7 @@ class PrintedSheetTest(unittest.TestCase):
             version = check.execute(
                 "SELECT value FROM meta WHERE key = 'schema_version'"
             ).fetchone()[0]
-        self.assertEqual(version, "15")
+        self.assertEqual(version, "16")
 
     def test_sheet_items_classify_review_and_new(self):
         session = {"id": 7, "finished": False,

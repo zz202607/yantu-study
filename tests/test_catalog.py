@@ -8,6 +8,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from app.catalog import Catalog, normalize_qid  # noqa: E402
+from app.curriculum import exam_year_tier  # noqa: E402
+
+
+class ExamYearTierTest(unittest.TestCase):
+    def test_cutoffs(self):
+        self.assertEqual(exam_year_tier(2017)["key"], "early")
+        self.assertEqual(exam_year_tier(2017)["label"], "偏易")
+        self.assertEqual(exam_year_tier(2018)["key"], "recent")
+        self.assertEqual(exam_year_tier(2023)["key"], "recent")
+        self.assertEqual(exam_year_tier(2024)["key"], "current")
+        self.assertEqual(exam_year_tier(2026)["label"], "当前难度")
+        self.assertIsNone(exam_year_tier("abc"))
 
 
 class NormalizeTest(unittest.TestCase):
@@ -46,8 +58,22 @@ class CatalogTest(unittest.TestCase):
 
     def test_exam_question_names_year_and_session(self):
         info = self.cat.describe("A2016-P-19")
-        self.assertEqual(info["chapter"], "2016 案例真题 · 下午卷")
+        self.assertEqual(info["chapter"], "2016 案例真题 · 下午卷 · 偏易")
         self.assertTrue(info["book"])
+        self.assertEqual(info["tier"], "early")
+        self.assertEqual(info["tier_label"], "偏易")
+
+    def test_exam_tier_follows_the_year(self):
+        self.assertEqual(self.cat.describe("A2021-A-1")["tier"], "recent")
+        self.assertEqual(self.cat.describe("A2023-P-1")["tier"], "recent")
+        current = self.cat.describe("A2025-A-1")
+        self.assertEqual(current["tier"], "current")
+        self.assertEqual(current["tier_label"], "当前难度")
+        self.assertIn("当前难度", current["chapter"])
+        # knowledge papers (K) stay untagged: the 2018 split is case-only
+        info = self.cat.describe("K2016-P-1")
+        self.assertEqual(info["tier"], "")
+        self.assertEqual(info["chapter"], "2016 知识真题 · 下午卷")
 
     def test_mock_question_names_the_set(self):
         info = self.cat.describe("M2-13")
