@@ -1724,6 +1724,39 @@ class Store:
                 conn.close()
         return fresh
 
+    def covered_qids(self):
+        """Every qid with a real practice record -> sorted source kinds.
+
+        Only evidence that something was actually done counts: a closed
+        (never superseded) printed sheet, a wrong-book row, the done-new
+        memory, a baseline item, a timed-drill item, a review log row, or a
+        WeChat homework marked done.  Imported-but-untouched questions (e.g.
+        the 2026 exam papers in the ext bank) are not covered.
+        """
+        found = {}
+        for pack in self.list_day_packs(limit=500):
+            if not pack["closed"]:
+                continue
+            for item in pack["items"]:
+                found.setdefault(item["qid"], set()).add("pack")
+        conn = self._connect()
+        try:
+            queries = (
+                ("wrong", "SELECT qid FROM attempts"),
+                ("done", "SELECT qid FROM done_questions"),
+                ("baseline", "SELECT qid FROM baseline_items"),
+                ("drill", "SELECT qid FROM drill_items"),
+                ("review", "SELECT DISTINCT qid FROM review_log"),
+                ("ext", "SELECT qid FROM ext_questions"
+                        " WHERE done_at IS NOT NULL"),
+            )
+            for kind, sql in queries:
+                for row in conn.execute(sql):
+                    found.setdefault(row["qid"], set()).add(kind)
+        finally:
+            conn.close()
+        return {qid: sorted(kinds) for qid, kinds in found.items()}
+
     def reviewed_since(self, qids, since):
         """Which of these questions already got a verdict at or after `since`."""
         qids = [str(q).strip().upper() for q in qids or () if str(q).strip()]

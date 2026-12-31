@@ -1341,6 +1341,94 @@
     .nav button { padding: 6px 7px; font-size: 12px; }
     .cand { min-width: 84px; padding: 9px 11px; }
   }
+
+  /* ---------------------------------------------------- overview (全景) */
+  .hero-foot .hero-more {
+    border: 0; background: rgba(255,255,255,.16); color: #fff;
+    font-family: inherit; font-size: 11px; line-height: 1.3;
+    border-radius: 999px; padding: 3px 9px;
+  }
+  .ov-hero {
+    position: relative; overflow: hidden; color: #fff; border-radius: 18px;
+    background: linear-gradient(145deg, #0b2233 0%, #123f5c 52%, #1d6b73 100%);
+    padding: 16px 16px 14px;
+  }
+  .ov-hero .ov-eyebrow { font-size: 10.5px; letter-spacing: .16em; opacity: .62; }
+  .ov-hero .ov-days { display: flex; align-items: baseline; gap: 8px; margin: 5px 0 1px; }
+  .ov-hero .ov-days b { font-size: 50px; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .ov-hero .ov-days span { font-size: 12px; opacity: .82; }
+  .ov-hero .ov-exam { font-size: 12.5px; opacity: .92; }
+  .ov-hero .ov-timebar { height: 6px; background: rgba(255,255,255,.18); border-radius: 999px; margin: 11px 0 6px; overflow: hidden; }
+  .ov-hero .ov-timebar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f0c987, #e8b15c); }
+  .ov-hero .ov-timemeta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; opacity: .82; }
+  .ov-hero .ov-now { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.16); font-size: 13px; font-weight: 600; }
+  .ov-hero .ov-nowsub { font-size: 11.5px; opacity: .82; margin-top: 2px; }
+  .ov-phases { list-style: none; margin: 0; padding: 12px 12px 2px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+  .ov-phase { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 9px; padding-bottom: 11px; }
+  .ov-phase .ov-dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); background: #fff; color: var(--muted); font-size: 10px; font-weight: 700; display: grid; place-items: center; margin-top: 1px; }
+  .ov-phase.done .ov-dot { background: var(--good); border-color: var(--good); color: #fff; }
+  .ov-phase.current .ov-dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .ov-phase .ov-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .ov-phase .ov-phead b { font-size: 13.5px; }
+  .ov-phase .ov-phead span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ov-phase .ov-focus { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-top: 1px; }
+  .ov-phase .ov-pmeta { font-size: 11.5px; margin-top: 2px; }
+  .ov-phase.current .ov-pmeta { color: var(--accent); font-weight: 600; }
+  .ov-phase.upcoming { opacity: .78; }
+  .ov-goal { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px 4px; }
+  .ov-goal .ov-gline { font-size: 13px; font-weight: 700; }
+  .ov-goal .ov-gsub { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
+  .ov-tier { padding: 8px 0 7px; border-top: 1px dashed var(--line); margin-top: 8px; }
+  .ov-tier .ov-ttop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .ov-tier .ov-ttop b { font-size: 13px; }
+  .ov-tier .ov-ttop span { color: var(--muted); font-size: 11.5px; text-align: right; }
+  .ov-tier .ov-tparts { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+  .ov-goal .ov-gfoot { border-top: 1px dashed var(--line); padding: 7px 0 6px; font-size: 12px; font-weight: 600; color: var(--good); }
+  .ov-covtop { display: flex; align-items: baseline; gap: 8px; padding: 2px 2px 6px; }
+  .ov-covtop b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ov-covtop span { font-size: 12px; color: var(--muted); }
+  .ov-fams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .ov-fam { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 9px 10px; }
+  .ov-fam.hit { border-color: rgba(22,103,217,.38); box-shadow: inset 3px 0 0 var(--accent); }
+  .ov-fam b { display: block; font-size: 19px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .ov-fam span { font-size: 10.5px; color: var(--muted); }
+  .ov-chaps { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 2px 12px; }
+  .ov-chap { display: grid; grid-template-columns: 84px minmax(0, 1fr) 60px; gap: 8px; align-items: center; width: 100%; padding: 7px 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font-family: inherit; text-align: left; font-size: 12px; }
+  .ov-chap:last-child { border-bottom: 0; }
+  .ov-chap .ov-nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ov-chap .ov-nm small { display: block; font-weight: 400; font-size: 10px; color: var(--muted); }
+  .ov-chap .track { height: 6px; background: var(--paper); border-radius: 999px; overflow: hidden; }
+  .ov-chap .fill { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+  .ov-chap .ov-n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+  .ov-chap.hit .ov-n { color: var(--ink); font-weight: 600; }
+  .ov-exams { font-size: 11.5px; color: var(--muted); line-height: 1.6; padding: 6px 2px 0; }
+  .ov-exams b { color: var(--ink); font-weight: 600; }
+  .ov-ext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .ov-ext div { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; }
+  .ov-ext b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .ov-ext span { display: block; font-size: 10.5px; color: var(--muted); }
+  .ov-ev { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 2px 12px; }
+  .ov-evrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .ov-evrow:last-child { border-bottom: 0; }
+  .ov-evrow b { font-weight: 600; }
+  .ov-evrow span { color: var(--muted); font-size: 11px; text-align: right; }
+  .ov-targets { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; }
+  .ov-target { display: grid; grid-template-columns: 76px 1fr 48px; gap: 8px; align-items: center; padding: 7px 0; font-size: 12px; border-bottom: 1px solid var(--line); }
+  .ov-target:last-child { border-bottom: 0; }
+  .ov-target .track { height: 6px; background: var(--paper); border-radius: 999px; overflow: hidden; }
+  .ov-target .fill { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+  .ov-target .num { text-align: right; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .ov-miles { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 2px 12px; }
+  .ov-mile { display: flex; align-items: center; gap: 9px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .ov-mile:last-child { border-bottom: 0; }
+  .ov-mile .ov-dot { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; border: 1.5px solid var(--line); color: var(--muted); }
+  .ov-mile.done .ov-dot { background: var(--good); border-color: var(--good); color: #fff; }
+  .ov-mile.due .ov-dot { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .ov-mile .ov-mbody { flex: 1; min-width: 0; }
+  .ov-mile b { display: block; font-size: 12.5px; }
+  .ov-mile .ov-mbody span { display: block; font-size: 11px; color: var(--muted); }
+  .ov-mile.due b { color: var(--warn); }
+  .ov-links { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -1377,6 +1465,7 @@
       <div class="hero-foot">
         <span id="dashWeek">本周复习 0 / 140</span>
         <span id="dashStreak">连续 0 天</span>
+        <button type="button" class="hero-more" data-open-data="overview">全景 ›</button>
       </div>
     </div>
 
@@ -1630,7 +1719,8 @@
   <!-- 5b. data: stats / standards / handbook -->
   <section id="data" class="card hidden">
     <div class="data-tabs" id="dataTabs">
-      <button type="button" data-view="stats" class="on">统计</button>
+      <button type="button" data-view="overview" class="on">全景</button>
+      <button type="button" data-view="stats">统计</button>
       <button type="button" data-view="plan">计划</button>
       <button type="button" data-view="report">周报</button>
       <button type="button" data-view="clauses">依据</button>
@@ -1638,6 +1728,7 @@
       <button type="button" data-view="standards">规范</button>
       <button type="button" data-view="handbook">手册</button>
     </div>
+    <div id="dataOverview" class="hidden"></div>
     <div id="dataStats"></div>
     <div id="dataPlan" class="hidden"></div>
     <div id="dataReport" class="hidden"></div>
@@ -2416,7 +2507,8 @@ const state = {
   installPrompt: null,
   page: { n: null, count: null },
   data: {
-    view: "stats",
+    view: "overview",
+    overview: null,
     stats: null,
     statsDays: 30,
     standards: null,
@@ -2620,7 +2712,7 @@ $("tabbar").addEventListener("click", (event) => {
   } else if (tab === "review") {
     startReview();
   } else if (tab === "data") {
-    openData(state.data.view || "stats");
+    openData(state.data.view || "overview");
   }
 });
 
@@ -5078,15 +5170,16 @@ function renderDashCategories(categories) {
 function openData(view, category) {
   state.data.focus = category || null;
   show("data");
-  setDataView(view || state.data.view || "stats");
+  setDataView(view || state.data.view || "overview");
 }
 
 function setDataView(view) {
-  if (!["stats", "plan", "report", "clauses", "reading", "standards", "handbook"].includes(view)) view = "stats";
+  if (!["overview", "stats", "plan", "report", "clauses", "reading", "standards", "handbook"].includes(view)) view = "overview";
   state.data.view = view;
   for (const button of $("dataTabs").querySelectorAll("button")) {
     button.classList.toggle("on", button.dataset.view === view);
   }
+  $("dataOverview").classList.toggle("hidden", view !== "overview");
   $("dataStats").classList.toggle("hidden", view !== "stats");
   $("dataPlan").classList.toggle("hidden", view !== "plan");
   $("dataReport").classList.toggle("hidden", view !== "report");
@@ -5095,7 +5188,8 @@ function setDataView(view) {
   $("dataStandards").classList.toggle("hidden", view !== "standards");
   $("dataHandbook").classList.toggle("hidden", view !== "handbook");
   if (view !== "reading" && state.reading.room) closeReadingRoom();
-  if (view === "stats") loadStats();
+  if (view === "overview") loadOverview();
+  else if (view === "stats") loadStats();
   else if (view === "plan") loadPlan();
   else if (view === "report") loadReport();
   else if (view === "clauses") loadClauses();
@@ -5108,6 +5202,231 @@ $("dataTabs").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-view]");
   if (button) setDataView(button.dataset.view);
 });
+
+// --- overview (全景): whole plan + current position + bank coverage --------
+
+async function loadOverview() {
+  $("dataOverview").innerHTML =
+    '<div class="status"><span class="spinner"></span>读全景…</div>';
+  try {
+    const res = await fetch("/api/overview");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    state.data.overview = data;
+    renderOverview(data);
+  } catch (err) {
+    $("dataOverview").innerHTML =
+      '<div class="empty">全景加载失败：' + escapeHtml(err.message) + "</div>";
+  }
+}
+
+function ovNum(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
+
+function ovBar(done, total) {
+  const percent = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+  return '<span class="track"><span class="fill" style="width:' + percent + '%"></span></span>';
+}
+
+function renderOverview(d) {
+  const c = d.countdown || {};
+  const phases = d.phases || [];
+  const cur = phases.find((row) => row.state === "current") || {};
+  const week = d.week || {};
+  const ps = d.phase_summary || {};
+  const goal = d.goal || {};
+  const cov = d.coverage || {};
+  const ev = d.evidence || {};
+  const html = [];
+
+  const daysLeft = Math.max(0, c.days_left || 0);
+  const totalDays = c.exam_date && c.plan_start
+    ? Math.max(1, Math.round((new Date(c.exam_date) - new Date(c.plan_start)) / 86400000))
+    : 1;
+  const elapsedDays = Math.max(0, totalDays - daysLeft);
+  const timePct = Math.round((c.progress || 0) * 100);
+  html.push('<div class="ov-hero">'
+    + '<div class="ov-eyebrow">备考全景 · 目标与进度</div>'
+    + '<div class="ov-days"><b>' + daysLeft + '</b><span>天 · 距 '
+    + escapeHtml(c.exam_date || "—") + '</span></div>'
+    + '<div class="ov-exam">' + escapeHtml(c.exam_label || "") + '</div>'
+    + '<div class="ov-timebar"><span style="width:' + timePct + '%"></span></div>'
+    + '<div class="ov-timemeta"><span>备考时间 ' + timePct + '%（' + elapsedDays
+    + ' / ' + totalDays + ' 天）</span><span>约 ' + (c.weeks_left || 0) + ' 周</span></div>'
+    + '<div class="ov-now">' + escapeHtml(cur.name || c.phase || "")
+    + (cur.week ? ' · 第 ' + cur.week + '/' + cur.weeks + ' 周' : '')
+    + (cur.days_left != null ? ' · 阶段还剩 ' + cur.days_left + ' 天' : '') + '</div>'
+    + '<div class="ov-nowsub">本周 ' + (week.attempted || 0) + ' / ' + (week.target || 0)
+    + ' 题 · 本阶段 ' + (ps.attempted || 0) + ' / ' + (ps.expected || 0)
+    + ' 题（' + pct(ps.progress) + '）</div>'
+    + '</div>');
+
+  html.push('<div class="panel-title">五个阶段 · 整体路线</div><ol class="ov-phases">');
+  const baselineMile = (d.milestones || []).find((row) => row.key === "baseline_2025");
+  for (const row of phases) {
+    const state = row.state || "upcoming";
+    const dot = state === "done" ? "✓" : (state === "current" ? "●" : "");
+    const dates = String(row.start || "").slice(5) + " → " + String(row.end || "").slice(5);
+    let meta;
+    if (state === "current") {
+      meta = "第 " + row.week + "/" + row.weeks + " 周 · 每周 " + row.weekly_questions
+        + " 题 · 还剩 " + row.days_left + " 天";
+    } else if (state === "done") {
+      meta = "已完成" + (row.key === "baseline" && baselineMile
+        && baselineMile.state === "done" ? " · 2025 基线 " + baselineMile.detail : "");
+    } else {
+      meta = "每周 " + row.weekly_questions + " 题 · " + row.days_to_start + " 天后开始";
+    }
+    html.push('<li class="ov-phase ' + state + '">'
+      + '<span class="ov-dot">' + dot + '</span><div class="ov-pbody">'
+      + '<div class="ov-phead"><b>' + escapeHtml(row.name || "") + '</b><span>'
+      + escapeHtml(dates) + '</span></div>'
+      + '<div class="ov-focus">' + escapeHtml(row.focus || "") + '</div>'
+      + '<div class="ov-pmeta">' + escapeHtml(meta) + '</div></div></li>');
+  }
+  html.push('</ol>');
+
+  html.push('<div class="panel-title">怎么过线</div><div class="ov-goal">'
+    + '<div class="ov-gline">' + (goal.questions ?? 50) + ' 题 × ' + (goal.per_question ?? 2)
+    + ' 分 = ' + (goal.points ?? 100) + ' 分 · ' + (goal.pass_line ?? 60)
+    + ' 分过线 = 做对 ' + (goal.pass_correct ?? 30) + ' 题</div>'
+    + '<div class="ov-gsub">' + (goal.minutes ?? 180) + ' 分钟 → 平均 '
+    + (goal.minutes_per_question ?? 7.2) + ' 分钟/题；允许错和放弃合计 '
+    + ((goal.questions ?? 50) - (goal.pass_correct ?? 30)) + ' 题</div>');
+  for (const tier of (goal.tiers || [])) {
+    const right = tier.rate == null
+      ? "会就做，不会就跳"
+      : "目标 " + pct(tier.rate) + " → " + tier.expected + " 题";
+    html.push('<div class="ov-tier"><div class="ov-ttop"><b>' + escapeHtml(tier.name)
+      + ' ' + tier.count + ' 题</b><span>' + right + '</span></div>'
+      + '<div class="ov-tparts">' + escapeHtml(tier.parts || "") + '</div></div>');
+  }
+  html.push('<div class="ov-gfoot">按这个拆法期望做对 ' + (goal.expected_correct ?? "—")
+    + ' 题 ≈ ' + (goal.expected_score ?? "—") + ' 分</div></div>');
+
+  html.push('<div class="panel-title">题库覆盖</div>'
+    + '<div class="ov-covtop"><b>' + ovNum(cov.covered_total) + '</b><span>/ '
+    + ovNum(cov.bank_total) + ' 题 · ' + pct(cov.pct) + ' 的索引题库做过</span></div>');
+  html.push('<div class="ov-fams">');
+  for (const fam of (cov.families || [])) {
+    html.push('<div class="ov-fam' + (fam.covered ? " hit" : "") + '"><b>'
+      + ovNum(fam.covered) + '</b><span>' + escapeHtml(fam.name) + ' · 共 '
+      + ovNum(fam.total) + '</span></div>');
+  }
+  html.push('</div>');
+  html.push('<div class="panel-title">案例习题 · 按篇覆盖</div><div class="ov-chaps">');
+  for (const row of (cov.chapters || [])) {
+    const share = row.total ? Math.round(row.covered / row.total * 100) : 0;
+    html.push('<button type="button" class="ov-chap' + (row.covered ? " hit" : "")
+      + '" data-ov-cat="' + escapeHtml(row.key) + '">'
+      + '<span class="ov-nm">' + escapeHtml(row.short) + '<small>'
+      + (row.must ? "必拿 · " : "") + '权重 ' + row.weight + '</small></span>'
+      + '<span class="track"><span class="fill" style="width:' + share + '%"></span></span>'
+      + '<span class="ov-n">' + row.covered + ' / ' + row.total + '</span></button>');
+  }
+  html.push('</div>');
+  const years = cov.exam_years || [];
+  const doneYears = years.filter((row) => row.covered > 0);
+  const restYears = years.filter((row) => !row.covered);
+  const restTotal = restYears.reduce((sum, row) => sum + row.total, 0);
+  const examBits = doneYears.length
+    ? doneYears.map((row) => '<b>' + escapeHtml(row.year) + ' 年 ' + row.covered
+      + ' / ' + row.total + '</b>').join(" · ")
+    : "<b>还没有做过案例真题</b>";
+  html.push('<div class="ov-exams">案例真题：' + examBits
+    + (restYears.length ? '；其余 ' + restYears.length + ' 年 ' + ovNum(restTotal)
+      + ' 题 · 未开始' : '') + '</div>');
+  const ext = cov.ext || {};
+  html.push('<div class="panel-title">外库 · 公众号题</div><div class="ov-ext">'
+    + '<div><b>' + (ext.daily_done || 0) + ' / ' + (ext.daily_total || 0)
+    + '</b><span>每日作业</span></div>'
+    + '<div><b>' + (ext.exam_done || 0) + ' / ' + (ext.exam_total || 0)
+    + '</b><span>2026 真题（整卷模拟里做）</span></div></div>');
+
+  const packs = ev.packs || {};
+  const att = ev.attempts || {};
+  const rev = ev.reviews || {};
+  const prac = ev.practice || {};
+  const read = ev.reading || {};
+  const evRow = (name, value, note) =>
+    '<div class="ov-evrow"><b>' + escapeHtml(name + " " + value) + '</b><span>'
+    + escapeHtml(note) + '</span></div>';
+  html.push('<div class="panel-title">学习证据</div><div class="ov-ev">'
+    + evRow("卷子", (packs.closed || 0) + " 张 · " + (packs.items || 0) + " 题次",
+      "对 " + (packs.correct || 0) + " · 错 " + (packs.wrong || 0) + " · 弃 "
+      + (packs.skipped || 0) + " · 超时 " + (packs.overtime || 0))
+    + evRow("错题本", (att.total || 0) + " 题",
+      "已掌握 " + (att.mastered || 0) + " · 未掌握 " + (att.active || 0)
+      + (att.stuck ? " · 顽固 " + att.stuck : ""))
+    + evRow("复习", (rev.total || 0) + " 次", "正确率 " + pct(rev.accuracy))
+    + evRow("练习台账", (prac.attempted || 0) + " 题",
+      (prac.sessions || 0) + " 次 · " + (prac.minutes || 0) + " 分钟")
+    + evRow("规范伴读", (read.stops_done || 0) + " / " + (read.stops_total || 0) + " 站",
+      (read.minutes_done || 0) + " 分钟")
+    + '</div>');
+
+  const targets = (d.targets || []).filter(
+    (row) => ["prototype", "soil", "standard"].includes(row.key));
+  if (targets.length) {
+    html.push('<div class="panel-title">阶段目标 · 计划页打勾</div><div class="ov-targets">');
+    for (const row of targets) {
+      html.push('<div class="ov-target"><span>' + escapeHtml(row.label) + '</span>'
+        + ovBar(row.done, row.total) + '<span class="num">' + row.done
+        + ' / ' + row.total + '</span></div>');
+    }
+    html.push('</div>');
+  }
+
+  const miles = d.milestones || [];
+  if (miles.length) {
+    html.push('<div class="panel-title">里程碑</div><div class="ov-miles">');
+    for (const mile of miles) {
+      const cls = mile.state === "done" ? "done"
+        : (["overdue", "due", "partial"].includes(mile.state) ? "due" : "todo");
+      const mark = cls === "done" ? "✓" : (cls === "due" ? "!" : "○");
+      html.push('<div class="ov-mile ' + cls + '"><span class="ov-dot">' + mark
+        + '</span><div class="ov-mbody"><b>' + escapeHtml(mile.title) + '</b><span>'
+        + escapeHtml(mile.detail || "") + '</span></div>'
+        + (mile.key === "retest_2024" && mile.state !== "done"
+          ? '<button type="button" class="ghost small" data-ov-plan="planRetest">去复测</button>'
+          : "")
+        + '</div>');
+    }
+    html.push('</div>');
+  }
+
+  if ((d.advice || []).length) {
+    html.push('<div class="panel-title">下一步</div><div class="plan-advice">'
+      + d.advice.map(escapeHtml).join("<br>") + '</div>');
+  }
+  html.push('<div class="ov-links"><button type="button" class="ghost" data-ov-plan="dataPlan">'
+    + '去计划页 · 基线 / 复测 / 模拟 / 训练 →</button></div>');
+
+  const box = $("dataOverview");
+  box.innerHTML = html.join("");
+  for (const button of box.querySelectorAll("[data-ov-cat]")) {
+    button.addEventListener("click", () => openData("standards", button.dataset.ovCat));
+  }
+  for (const button of box.querySelectorAll("[data-ov-plan]")) {
+    button.addEventListener("click", () => {
+      const target = button.dataset.ovPlan;
+      setDataView("plan");
+      if (target && target !== "dataPlan") {
+        let tries = 0;
+        const timer = setInterval(() => {
+          const el = $(target);
+          if (el && el.children.length) {
+            clearInterval(timer);
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          } else if (++tries > 24) {
+            clearInterval(timer);
+          }
+        }, 150);
+      }
+    });
+  }
+}
 
 async function loadStats(days) {
   const useDays = Number(days) || state.data.statsDays || 30;
@@ -5483,7 +5802,8 @@ async function saveSession() {
     toast("已记一次练习");
     renderPlan(data.plan);
     loadHome();
-    if (state.data.view === "stats") loadStats();
+    if (state.data.view === "overview") loadOverview();
+    else if (state.data.view === "stats") loadStats();
   } catch (err) {
     toast("保存失败：" + err.message);
   } finally {
@@ -9561,7 +9881,8 @@ async function saveBaseline() {
     toast("已保存" + BASELINE_HALVES[half] + " · " + (result.score ?? "—") + "/50");
     renderPlan(data.plan);
     loadHome();
-    if (state.data.view === "stats") loadStats();
+    if (state.data.view === "overview") loadOverview();
+    else if (state.data.view === "stats") loadStats();
   } catch (err) {
     toast("保存失败：" + err.message);
   } finally {
@@ -9586,7 +9907,8 @@ async function deleteBaseline() {
     toast("已删除" + BASELINE_HALVES[half] + "基线");
     renderPlan(data.plan);
     loadHome();
-    if (state.data.view === "stats") loadStats();
+    if (state.data.view === "overview") loadOverview();
+    else if (state.data.view === "stats") loadStats();
   } catch (err) {
     toast("删除失败：" + err.message);
   }
@@ -11136,7 +11458,7 @@ if (deep) {
 } else if (tab === "ext") {
   openExtSheet();
 } else if (tab === "data") {
-  const view = params.get("view") || "stats";
+  const view = params.get("view") || "overview";
   const code = params.get("code");
   if (view === "reading" && code) {
     state.reading.pending = { code: code, stop: params.get("stop") || "" };

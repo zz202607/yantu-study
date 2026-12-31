@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import crop_question as CQ  # noqa: E402
 import recognize_qid as RQ  # noqa: E402
-from app import analytics, asr as asr_app, baseline as baseline_app, briefing as briefing_app, clauses as clauses_app, daypack as daypack_app, drill as drill_app, extbank as ext_app, mock as mock_app, phone as phone_app, plan as study_plan, qa as qa_app, reading as reading_app, report as report_app, standards  # noqa: E402
+from app import analytics, asr as asr_app, baseline as baseline_app, briefing as briefing_app, clauses as clauses_app, daypack as daypack_app, drill as drill_app, extbank as ext_app, mock as mock_app, overview as overview_app, phone as phone_app, plan as study_plan, qa as qa_app, reading as reading_app, report as report_app, standards  # noqa: E402
 from app.answer_ocr import analyze_crop  # noqa: E402
 from app.net import lan_ip  # noqa: E402
 from app.catalog import Catalog  # noqa: E402
@@ -440,6 +440,24 @@ def stats(days: int = 30):
         baseline=baseline_view(),
         chapters=catalog.chapters,
         days=days,
+    )
+
+
+@app.get("/api/overview")
+def get_overview():
+    """The whole-journey board: phases, pass-line arithmetic, bank coverage."""
+    conf = settings_store.load()
+    try:
+        reading_view = reading_app.overview(store)
+    except Exception:  # noqa: BLE001 - reading is a bonus, the board must load
+        reading_view = None
+    try:
+        retest_view = _retest_payload(RETEST_DEFAULT_YEAR)
+    except Exception:  # noqa: BLE001 - the retest is one milestone of many
+        retest_view = None
+    return overview_app.build(
+        store, DATA, conf, lookup(),
+        baseline=baseline_view(), retest=retest_view, reading=reading_view,
     )
 
 
