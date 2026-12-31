@@ -4,6 +4,24 @@
 
 ## 当前状态（2026-12-31）
 
+- **知识卷：K 答案键 + 客观判分 + 知识卷诊断（12-31）**：第一天专业知识 26 张卷能做了
+  - 2026 实考：知识 98/200（差 22）、案例 48/100（差 12），两科同年要过 → 2027 重来；
+    先做 K 答案键 + 判分（诊断），第二件「知识真题→条文」足迹未做
+  - `tools/extract_k_answers.py`：OCR 231 张答案页（120 dpi，整行，缓存
+    `.cache/k_answers/`，重跑 2 s）→ `index/k_answer_keys.json` 26 卷（2013–2025 × 2 +
+    2022R），70 题：1–40 单选 1 分、41–70 多选 2 分；放宽 ANS_RE（`64.66【答案】`）；
+    手读修正 `2018-A-67=ABC`、`2019-A-34=B`、`2024-P-2=D`；exempt 4 题
+    （2014-P 33/38 过时不做、2018-A 31 单选印 AB、2021-P 23 无选项）不计分
+  - `app/knowledge.py`：papers / quiz_paper（不出答案）/ score_paper（objective；
+    exempt 不入 key）；schema 16 `knowledge_runs`；`SOURCES` 加 `quiz`
+  - API：`GET /api/knowledge`、`GET /api/knowledge/{paper}`、`POST /api/knowledge/score`、
+    `DELETE /api/knowledge/runs/{id}`、`POST /api/knowledge/wrongs`（错题入本 source=quiz）
+  - 前端：计划页「知识卷 · 第一天（专业知识）」面板 + 答题 sheet（题目裁图、A–D 选项、
+    单选自动跳题、多选可多选、70 格进度、交卷）+ 结果 sheet（总分/单选/多选、
+    每半 60 等值线、错题你的 vs 答案、错题入本）+ 历史可删
+  - pytest **479 全绿**（+9 `tests/test_knowledge.py`）；CDP 无头 Edge 390×844 25 项 PASS；
+    真实库已迁 schema 16；8000 已重启 `/api/knowledge` 26 卷；见
+    `docs/journal/2026-12-31-knowledge-paper-scoring.md`
 - **真题难度分档（12-31）**：2018 前偏易 / 2018–2023 近年 / 2024–2026 当前难度（_ming 确认）
   - `curriculum.EXAM_TIERS` + `exam_year_tier()`；`catalog.describe()` 对 A 真题 chapter
     加后缀（`2025 案例真题 · 上午卷 · 当前难度`）+ `tier`/`tier_label`（K 不标）

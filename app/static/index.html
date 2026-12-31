@@ -980,6 +980,24 @@
   .mock-row .pick button.on.ok { border-color: #b9d9c9; background: #eef7f2; color: var(--good); }
   .mock-row .pick button.on.bad { border-color: #e7c3c0; background: #fdf1f0; color: #b3261e; }
   .mock-row .pick button.on.skip { background: var(--paper); color: var(--muted); text-decoration: line-through; }
+  /* --- day-1 knowledge paper quiz --- */
+  .k-shot { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 5px; margin: 9px 0; max-height: 42vh; overflow: auto; }
+  .k-shot img { display: block; width: 100%; height: auto; }
+  .k-opts { display: flex; gap: 6px; margin: 8px 0; }
+  .k-opts button {
+    flex: 1; min-width: 0;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 10px; padding: 11px 4px; font-family: inherit;
+    font-size: 16px; font-weight: 700;
+  }
+  .k-opts button.on { border-color: var(--accent); background: rgba(22,103,217,.08); color: var(--accent); }
+  .k-opts.multi button.on { border-color: var(--good); background: #eef7f2; color: var(--good); }
+  .mock-cell.answered { background: #eef7f2; border-color: #b9d9c9; color: var(--good); }
+  .kr-wrong-row { display: grid; grid-template-columns: 34px 40px 1fr; gap: 8px; padding: 7px 9px; border-bottom: 1px solid var(--line); font-size: 12px; align-items: center; }
+  .kr-wrong-row:last-child { border-bottom: 0; }
+  .kr-wrong-row .n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .kr-wrong-row .g { color: #b3261e; font-weight: 600; }
+  .kr-wrong-row .e { color: var(--good); font-weight: 600; }
   .standard-card { border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; margin-bottom: 9px; background: #fff; }
   .standard-card.flash { animation: flash 1.4s ease; }
   @keyframes flash { 0% { box-shadow: 0 0 0 3px rgba(22,103,217,.3); } 100% { box-shadow: none; } }
@@ -2371,6 +2389,48 @@
   </div>
 </div>
 
+<div id="kSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="kTitle">
+  <div class="sheet-panel mock-panel">
+    <div class="sheet-head">
+      <h3 id="kTitle">知识卷</h3>
+      <span class="hint" id="kHint">第 1 / 70 题</span>
+    </div>
+    <div class="mock-progress" id="kProgress"></div>
+    <div class="mock-question">
+      <div class="mock-qhead">
+        <b id="kSeq">第 1 / 70 题</b>
+        <span class="hint" id="kQid"></span>
+      </div>
+      <div class="k-shot"><img id="kImg" alt="题目"></div>
+      <div class="k-opts" id="kOpts"></div>
+      <div class="mock-actions">
+        <button id="kPrev" class="ghost" type="button">‹ 上一题</button>
+        <button id="kNext" class="primary" type="button">下一题 ›</button>
+      </div>
+    </div>
+    <div class="mock-foot">
+      <button id="kClose" class="ghost small" type="button">收起（保留作答）</button>
+      <button id="kSubmit" class="ghost small" type="button">交卷判分</button>
+    </div>
+  </div>
+</div>
+
+<div id="kResultSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="krTitle">
+  <div class="sheet-panel baseline-sheet">
+    <div class="sheet-head">
+      <h3 id="krTitle">知识卷结果</h3>
+      <span class="hint" id="krHint"></span>
+    </div>
+    <div id="krStats"></div>
+    <div class="panel-title">错题</div>
+    <div id="krWrong" class="mock-rows"></div>
+    <div class="sheet-actions">
+      <button id="krImport" class="ghost" type="button">错题入本</button>
+      <button id="krClose" class="ghost" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
 <div id="readRoom" class="read-room hidden" role="dialog" aria-modal="true" aria-label="规范精读">
   <div class="rr-bar">
     <button id="rrExit" type="button" class="ghost small">‹ 退出</button>
@@ -2581,6 +2641,14 @@ const state = {
     year: 2026,
     half: "A",
     results: {},        // seq -> { result, mark, seconds } draft in the review
+  },
+  knowledge: {
+    data: null,         // /api/knowledge payload (papers + runs)
+    paper: null,        // quiz payload {key, label, questions, options}
+    seq: 1,
+    answers: {},        // qid -> "AB"
+    result: null,       // scored result shown in the result sheet
+    busy: false,
   },
   review: {
     session: null,
@@ -5597,12 +5665,13 @@ async function loadPlan() {
   $("dataPlan").innerHTML =
     '<div class="status"><span class="spinner"></span>读取计划…</div>';
   try {
-    const [res, baseRes, drillRes, retestRes, mockRes] = await Promise.all([
+    const [res, baseRes, drillRes, retestRes, mockRes, knowRes] = await Promise.all([
       fetch("/api/plan"),
       fetch("/api/baseline"),
       fetch("/api/drill/overview"),
       fetch("/api/retest?year=" + state.retest.year),
       fetch("/api/mock"),
+      fetch("/api/knowledge"),
     ]);
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || res.statusText);
@@ -5611,6 +5680,7 @@ async function loadPlan() {
     state.drill.overview = drillRes.ok ? await drillRes.json() : null;
     state.retest.data = retestRes.ok ? await retestRes.json() : null;
     state.mock.data = mockRes.ok ? await mockRes.json() : null;
+    state.knowledge.data = knowRes.ok ? await knowRes.json() : null;
     renderPlan(data);
   } catch (err) {
     $("dataPlan").innerHTML =
@@ -5659,6 +5729,8 @@ function renderPlan(d) {
     + '<div id="planRetest" class="baseline-panel"></div>');
   html.push('<div class="panel-title">整卷模拟 · 考场推演</div>'
     + '<div id="planMock" class="baseline-panel"></div>');
+  html.push('<div class="panel-title">知识卷 · 第一天（专业知识）</div>'
+    + '<div id="planKnowledge" class="baseline-panel"></div>');
   html.push('<div class="panel-title">把清单变成训练</div>'
     + '<div id="planDrill" class="drill-panel"></div>');
   html.push('<div class="panel-title">阶段目标</div><div class="cat-table">');
@@ -5729,6 +5801,7 @@ function renderPlan(d) {
   renderBaselinePanel();
   renderRetestPanel();
   renderMockPanel();
+  renderKnowledgePanel();
   renderDrillPanel();
   $("planSession").addEventListener("click", openSessionSheet);
   $("planPrint").addEventListener("click", openPrintSheet);
@@ -6065,6 +6138,19 @@ $("mrClose").addEventListener("click", () => {
 });
 $("mrSave").addEventListener("click", saveMockResults);
 $("mrDelete").addEventListener("click", deleteMockRun);
+
+$("kPrev").addEventListener("click", () => kGo(-1));
+$("kNext").addEventListener("click", () => kGo(1));
+$("kSubmit").addEventListener("click", submitKnowledge);
+$("kClose").addEventListener("click", () => $("kSheet").classList.add("hidden"));
+$("kSheet").addEventListener("click", (event) => {
+  if (event.target === $("kSheet")) $("kSheet").classList.add("hidden");
+});
+$("krClose").addEventListener("click", () => $("kResultSheet").classList.add("hidden"));
+$("krImport").addEventListener("click", importKnowledgeWrongs);
+$("kResultSheet").addEventListener("click", (event) => {
+  if (event.target === $("kResultSheet")) $("kResultSheet").classList.add("hidden");
+});
 
 // --- full-paper mock: clock + A/B/C + skip review ------------------------
 
@@ -6495,6 +6581,250 @@ async function deleteMockRun() {
     $("mockReviewSheet").classList.add("hidden");
     renderMockPanel();
     toast("已删除模拟记录");
+  } catch (err) {
+    toast("删除失败：" + err.message);
+  }
+}
+
+// --- day-1 knowledge paper: objective scoring -----------------------------
+
+function renderKnowledgePanel() {
+  const box = $("planKnowledge");
+  if (!box) return;
+  const d = state.knowledge.data;
+  if (!d) {
+    box.innerHTML = '<div class="empty">知识卷数据没加载；刷新计划页再试。</div>';
+    return;
+  }
+  const papers = d.papers || [];
+  const html = [];
+  const options = papers.map((row) =>
+    '<option value="' + escapeHtml(row.key) + '">' + escapeHtml(row.label)
+    + " · " + row.n + " 题" + (row.complete ? "" : "（答案键不全）") + "</option>").join("");
+  html.push('<div class="drill-card"><div class="head"><b>开一场知识卷</b>'
+    + '<span class="hint">70 题 · 40 单选 + 30 多选 · 100 分</span></div>'
+    + '<div class="controls">'
+    + '<select id="kPaper" aria-label="知识卷">' + options + "</select>"
+    + '<button id="kStart" class="start primary" type="button">开始</button></div>'
+    + '<div class="last">第一天专业知识（开卷）：单选 1 分、多选 2 分；'
+    + "多选错选/少选/多选都 0 分。两半合计 200 分，120 过线（每半等值 60）。</div></div>");
+  const runs = d.runs || [];
+  if (!runs.length) {
+    html.push('<div class="empty">还没有知识卷记录。先做一场 2025 年上午卷（最新一年，最接近现在的难度）。</div>');
+  }
+  for (const row of runs) {
+    const known = papers.find((item) => item.key === row.paper);
+    html.push('<div class="session-row"><span class="main"><b>' + escapeHtml(row.day)
+      + " · " + escapeHtml(known ? known.label : row.paper)
+      + " · " + row.score + " / " + row.max_score
+      + "</b><span> 单选 " + row.single_correct + "/" + row.single_total
+      + " · 多选 " + row.multi_correct + "/" + row.multi_total
+      + " · 正确 " + row.correct + " 题</span></span>"
+      + '<button type="button" class="del" data-knowledge-delete="' + row.id
+      + '" aria-label="删除">×</button></div>');
+  }
+  box.innerHTML = html.join("");
+  const start = $("kStart");
+  if (start) start.addEventListener("click", () => startKnowledge($("kPaper").value));
+  for (const button of box.querySelectorAll("[data-knowledge-delete]")) {
+    button.addEventListener("click", () => deleteKnowledgeRun(button.dataset.knowledgeDelete));
+  }
+}
+
+async function startKnowledge(paperKey) {
+  if (state.knowledge.busy) return;
+  state.knowledge.busy = true;
+  try {
+    const res = await fetch("/api/knowledge/" + encodeURIComponent(paperKey));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    if (!data.complete) {
+      toast("这张卷的答案键还不完整，换一张");
+      return;
+    }
+    state.knowledge.paper = data;
+    state.knowledge.seq = 1;
+    state.knowledge.answers = {};
+    state.knowledge.result = null;
+    $("kResultSheet").classList.add("hidden");
+    $("kSheet").classList.remove("hidden");
+    renderKSheet();
+  } catch (err) {
+    toast("打开知识卷失败：" + err.message);
+  } finally {
+    state.knowledge.busy = false;
+  }
+}
+
+function renderKSheet() {
+  const paper = state.knowledge.paper;
+  if (!paper) return;
+  const qs = paper.questions || [];
+  const total = paper.n || qs.length;
+  const seq = Math.min(total, Math.max(1, state.knowledge.seq || 1));
+  state.knowledge.seq = seq;
+  const q = qs[seq - 1];
+  if (!q) return;
+  $("kTitle").textContent = "知识卷 · " + paper.label;
+  $("kHint").textContent = "已答 " + Object.keys(state.knowledge.answers).length
+    + " / " + total;
+  $("kSeq").textContent = "第 " + seq + " / " + total + " 题 · "
+    + (q.exempt ? "本题不计分（原书标注过时/无选项）"
+      : (q.type === "single" ? "单选 1 分" : "多选 2 分（选全才得分）"));
+  $("kQid").textContent = q.qid;
+  const cells = [];
+  for (let i = 1; i <= total; i += 1) {
+    const item = qs[i - 1] || {};
+    const classes = ["mock-cell"];
+    if (i === seq) classes.push("current");
+    if (state.knowledge.answers[item.qid]) classes.push("answered");
+    cells.push('<span class="' + classes.join(" ") + '">' + i + "</span>");
+  }
+  $("kProgress").innerHTML = cells.join("");
+  const img = $("kImg");
+  const src = "/api/crop?qid=" + encodeURIComponent(q.qid);
+  if (img.getAttribute("src") !== src) img.src = src;
+  const options = paper.options || ["A", "B", "C", "D"];
+  const chosen = state.knowledge.answers[q.qid] || "";
+  const opts = $("kOpts");
+  opts.className = "k-opts" + (q.type === "multiple" ? " multi" : "");
+  opts.innerHTML = options.map((letter) =>
+    '<button type="button" data-k-letter="' + letter + '" class="'
+    + (chosen.includes(letter) ? "on" : "") + '">' + letter + "</button>").join("");
+  for (const button of opts.querySelectorAll("[data-k-letter]")) {
+    button.addEventListener("click", () => pickKnowledgeLetter(button.dataset.kLetter));
+  }
+  $("kPrev").disabled = seq <= 1;
+  $("kNext").disabled = seq >= total;
+}
+
+function pickKnowledgeLetter(letter) {
+  const paper = state.knowledge.paper;
+  if (!paper) return;
+  const qs = paper.questions || [];
+  const total = paper.n || qs.length;
+  const q = qs[state.knowledge.seq - 1];
+  if (!q) return;
+  const current = state.knowledge.answers[q.qid] || "";
+  let next;
+  if (q.type === "multiple") {
+    const set = new Set(current.split("").filter(Boolean));
+    if (set.has(letter)) set.delete(letter); else set.add(letter);
+    next = Array.from(set).sort().join("");
+  } else {
+    next = current === letter ? "" : letter;
+  }
+  if (next) state.knowledge.answers[q.qid] = next;
+  else delete state.knowledge.answers[q.qid];
+  // A single-choice answer jumps to the next question, like a paper.
+  if (q.type === "single" && next && state.knowledge.seq < total) {
+    state.knowledge.seq += 1;
+  }
+  renderKSheet();
+}
+
+function kGo(delta) {
+  const paper = state.knowledge.paper;
+  if (!paper) return;
+  const total = paper.n || (paper.questions || []).length;
+  state.knowledge.seq = Math.min(total, Math.max(1, state.knowledge.seq + delta));
+  renderKSheet();
+}
+
+async function submitKnowledge() {
+  const paper = state.knowledge.paper;
+  if (!paper || state.knowledge.busy) return;
+  const total = paper.n || (paper.questions || []).length;
+  const answered = Object.keys(state.knowledge.answers).length;
+  if (answered < total
+    && !confirm("还有 " + (total - answered) + " 题没答，确定交卷？")) return;
+  state.knowledge.busy = true;
+  try {
+    const res = await fetch("/api/knowledge/score", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paper: paper.key, answers: state.knowledge.answers }),
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.detail || res.statusText);
+    state.knowledge.result = payload.result;
+    state.knowledge.data = Object.assign({}, state.knowledge.data, { runs: payload.runs });
+    $("kSheet").classList.add("hidden");
+    renderKResult();
+    $("kResultSheet").classList.remove("hidden");
+    renderKnowledgePanel();
+  } catch (err) {
+    toast("判分失败：" + err.message);
+  } finally {
+    state.knowledge.busy = false;
+  }
+}
+
+function renderKResult() {
+  const r = state.knowledge.result;
+  if (!r) return;
+  $("krTitle").textContent = "知识卷结果 · " + r.label;
+  $("krHint").textContent = "每半换算过线 " + r.pass_per_half + " / 100";
+  const html = [];
+  html.push('<div class="mock-stats">'
+    + '<div class="mock-stat"><b>' + r.score + '</b><span>总分 / ' + r.max_score + "</span></div>"
+    + '<div class="mock-stat"><b>' + r.single.correct + " / " + r.single.n
+    + "</b><span>单选（" + r.single.points + " 分）</span></div>"
+    + '<div class="mock-stat"><b>' + r.multiple.correct + " / " + r.multiple.n
+    + "</b><span>多选（" + r.multiple.points + " 分）</span></div>"
+    + '<div class="mock-stat"><b>' + r.correct + " / " + r.n
+    + "</b><span>做对题数</span></div></div>");
+  const gap = r.pass_per_half - r.score;
+  const verdict = gap <= 0
+    ? "达到每半 60 的等值线（多 " + (-gap) + " 分）"
+    : "离每半 60 的等值线还差 " + gap + " 分";
+  html.push('<div class="mock-advice">'
+    + "作答 " + r.answered + " / " + r.n + " 题 · " + verdict
+    + "<br>多选每题 2 分：错选、少选、多选都 0 分——这是最大的出血点，先盯多选正确率。"
+    + "</div>");
+  $("krStats").innerHTML = html.join("");
+  const wrong = r.wrong || [];
+  $("krWrong").innerHTML = wrong.length
+    ? wrong.map((row) => '<div class="kr-wrong-row"><span class="n">' + row.seq
+      + "</span><span>" + (row.type === "single" ? "单选" : "多选") + "</span>"
+      + '<span><span class="g">你的 ' + escapeHtml(row.gave || "—")
+      + '</span> · 答案 <span class="e">' + escapeHtml(row.expected)
+      + "</span></span></div>").join("")
+    : '<div class="empty">全对，没有错题。</div>';
+  $("krImport").disabled = !wrong.length;
+  $("krImport").textContent = wrong.length
+    ? "错题入本（" + wrong.length + " 题）" : "没有错题";
+}
+
+async function importKnowledgeWrongs() {
+  const r = state.knowledge.result;
+  if (!r || !(r.wrong || []).length) return;
+  try {
+    const res = await fetch("/api/knowledge/wrongs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ qids: r.wrong.map((row) => row.qid) }),
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.detail || res.statusText);
+    toast("已入错题本 " + (payload.added + payload.updated) + " 题");
+    $("krImport").disabled = true;
+    $("krImport").textContent = "已入错题本";
+  } catch (err) {
+    toast("入本失败：" + err.message);
+  }
+}
+
+async function deleteKnowledgeRun(runId) {
+  if (!confirm("删除这条知识卷记录？")) return;
+  try {
+    const res = await fetch("/api/knowledge/runs/" + encodeURIComponent(runId),
+      { method: "DELETE" });
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.detail || res.statusText);
+    state.knowledge.data = Object.assign({}, state.knowledge.data, { runs: payload.runs });
+    renderKnowledgePanel();
+    toast("已删除");
   } catch (err) {
     toast("删除失败：" + err.message);
   }

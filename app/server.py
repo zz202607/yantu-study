@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import crop_question as CQ  # noqa: E402
 import recognize_qid as RQ  # noqa: E402
-from app import analytics, asr as asr_app, baseline as baseline_app, briefing as briefing_app, clauses as clauses_app, daypack as daypack_app, drill as drill_app, extbank as ext_app, mock as mock_app, overview as overview_app, phone as phone_app, plan as study_plan, qa as qa_app, reading as reading_app, report as report_app, standards  # noqa: E402
+from app import analytics, asr as asr_app, baseline as baseline_app, briefing as briefing_app, clauses as clauses_app, daypack as daypack_app, drill as drill_app, extbank as ext_app, knowledge as knowledge_app, mock as mock_app, overview as overview_app, phone as phone_app, plan as study_plan, qa as qa_app, reading as reading_app, report as report_app, standards  # noqa: E402
 from app.answer_ocr import analyze_crop  # noqa: E402
 from app.net import lan_ip  # noqa: E402
 from app.catalog import Catalog  # noqa: E402
@@ -739,6 +739,85 @@ def delete_mock_run(run_id: int):
     if not store.delete_mock_run(run_id):
         raise HTTPException(404, "模拟记录不存在")
     return {"deleted": True, "mock": mock_app.overview(store)}
+
+
+# ------------------------------------------------------- knowledge papers
+# Day-1 专业知识: objective paper (70 questions x 100 points) scored against
+# the OCR answer keys in index/k_answer_keys.json.  Case papers are never
+# scored here (app/objective.py boundary).
+
+@app.get("/api/knowledge")
+def get_knowledge():
+    return {
+        "papers": knowledge_app.papers(),
+        "runs": store.list_knowledge_runs(limit=12),
+        "pass_score": knowledge_app.PASS_SCORE,
+        "pass_per_half": knowledge_app.PASS_PER_HALF,
+        "built_at": knowledge_app.load().get("built_at"),
+    }
+
+
+@app.get("/api/knowledge/{paper}")
+def get_knowledge_paper(paper: str):
+    try:
+        return knowledge_app.quiz_paper(paper)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/api/knowledge/score")
+def post_knowledge_score(payload: dict = Body(...)):
+    paper = str(payload.get("paper") or "")
+    answers = payload.get("answers") or {}
+    if not isinstance(answers, dict):
+        raise HTTPException(400, "作答必须是 qid -> 字母")
+    try:
+        result = knowledge_app.score_paper(paper, answers)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    run = store.add_knowledge_run(
+        paper=result["paper"], score=result["score"],
+        max_score=result["max_score"], answered=result["answered"],
+        correct=result["correct"],
+        single_correct=result["single"]["correct"],
+        single_total=result["single"]["n"],
+        multi_correct=result["multiple"]["correct"],
+        multi_total=result["multiple"]["n"],
+        answers=answers,
+    )
+    return {"result": result, "run": run,
+            "runs": store.list_knowledge_runs(limit=12)}
+
+
+@app.delete("/api/knowledge/runs/{run_id}")
+def delete_knowledge_run(run_id: int):
+    if not store.delete_knowledge_run(run_id):
+        raise HTTPException(404, "知识卷记录不存在")
+    return {"deleted": True, "runs": store.list_knowledge_runs(limit=12)}
+
+
+@app.post("/api/knowledge/wrongs")
+def post_knowledge_wrongs(payload: dict = Body(...)):
+    """Import a scored paper's wrong questions into the wrong book."""
+    qids = payload.get("qids") or []
+    if not isinstance(qids, list) or not qids:
+        raise HTTPException(400, "至少给一个题号")
+    if len(qids) > 70:
+        raise HTTPException(400, "一次最多 70 题")
+    exam = lookup().get("exam") or {}
+    rows, errors = [], []
+    for raw in qids:
+        qid = str(raw or "").strip().upper()
+        if not qid.startswith("K") or qid not in exam:
+            errors.append({"qid": qid, "detail": "不是知识真题题号"})
+            continue
+        rows.append({"qid": qid, "source": "quiz",
+                     "note": payload.get("note") or "知识卷错题"})
+    if not rows:
+        raise HTTPException(400, "没有可入本的知识真题")
+    outcome = store.add_attempts(rows)
+    return {"added": len(outcome["created"]), "updated": len(outcome["updated"]),
+            "errors": errors + outcome["errors"]}
 
 
 def _import_baseline(half, kind, triage=None):
