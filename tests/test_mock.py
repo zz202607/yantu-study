@@ -182,6 +182,17 @@ class ReviewTest(MockStoreCase):
         self.assertTrue(any("还差" in line for line in view["advice"]))
         self.assertEqual(view["graded"], 1)
 
+    def test_review_carries_the_year_tier(self):
+        view = self.finish({1: (100, "correct")})
+        self.assertEqual(view["tier"]["key"], "current")
+        self.assertEqual(view["tier"]["label"], "当前难度")
+
+    def test_review_tier_for_an_earlier_year(self):
+        run = mock.start(self.store, {"year": 2020, "half": "A"})
+        view = mock.review(self.store.mock_run(run["id"]))
+        self.assertEqual(view["tier"]["key"], "recent")
+        self.assertEqual(view["tier"]["label"], "近年")
+
 
 class LifecycleTest(MockStoreCase):
     def test_finish_and_delete(self):
@@ -203,6 +214,10 @@ class LifecycleTest(MockStoreCase):
         self.assertEqual(view["runs"][0]["correct"], 1)
         self.assertIn("2026", view["levels"])
         self.assertIn("2026", [str(y) for y in view["years"]])
+        self.assertEqual(view["year_tiers"]["2026"]["label"], "当前难度")
+        self.assertEqual(view["year_tiers"]["2020"]["label"], "近年")
+        self.assertEqual([t["key"] for t in view["tiers"]],
+                         ["early", "recent", "current"])
 
     def test_save_results_bulk(self):
         run = mock.start(self.store, {"year": 2023, "half": "A"})

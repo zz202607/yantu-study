@@ -5912,7 +5912,8 @@ function renderRetestPanel() {
         + (row.note ? " · " + escapeHtml(row.note) : "") + "</div>");
     } else {
       html.push('<div class="meta">两半各 25 题 × 2 分；'
-        + "12 月中做，2025 已做基线，这次用 2024 避免背答案。</div>");
+        + "12 月中做，2025 已做基线，这次用 2024 避免背答案。"
+        + "2024 属 2024–2026 当前难度档（历史最难卷）。</div>");
     }
     html.push('<div class="acts">'
       + (papers[half]
@@ -6098,6 +6099,7 @@ function renderMockPanel() {
       + running.id + '">继续</button></div>');
   }
   const years = d.years || [];
+  const yearTiers = d.year_tiers || {};
   const papers = (d.papers || {})[String(state.mock.year)] || {};
   let paperLine;
   if (papers[state.mock.half] && state.mock.year <= 2024) {
@@ -6114,8 +6116,12 @@ function renderMockPanel() {
     + '<span class="hint">25 题 · 180 分钟 · 8 分钟硬上限</span></div>'
     + '<div class="controls">'
     + '<select id="mockYear" aria-label="年份">'
-    + years.map((year) => '<option value="' + year + '"'
-      + (year === state.mock.year ? " selected" : "") + ">" + year + "</option>").join("")
+    + years.map((year) => {
+      const tier = yearTiers[String(year)];
+      return '<option value="' + year + '"'
+        + (year === state.mock.year ? " selected" : "") + ">"
+        + year + (tier ? " · " + tier.label : "") + "</option>";
+    }).join("")
     + "</select>"
     + '<select id="mockHalf" aria-label="场次">'
     + '<option value="A"' + (state.mock.half === "A" ? " selected" : "")
@@ -6127,7 +6133,9 @@ function renderMockPanel() {
     + '<div class="last">' + paperLine + "</div>"
     + '<div class="last">做题前先按 A（会且快）/ B（会但要算）/ C（偏、难）'
     + "标一题；跳过的题自动记 C。复盘只看三件事：A 判断准不准、"
-    + "该跳没跳浪费多少分钟、偏题认没认出来。</div></div>");
+    + "该跳没跳浪费多少分钟、偏题认没认出来。</div>"
+    + '<div class="last">难度档：2018 前偏易（只当原型练习）· 2018–2023 近年 · '
+    + "2024–2026 当前难度（分数只和这一档比）。</div></div>");
   const done = (d.runs || []).filter((row) => row.status !== "running");
   if (!done.length) {
     html.push('<div class="empty">还没有模拟记录。第一场建议用 2024 或 2026 卷。</div>');
@@ -6368,7 +6376,8 @@ async function openMockReview(runId) {
 function renderMockReview() {
   const rv = state.mock.review;
   if (!rv) return;
-  $("mrTitle").textContent = "模拟复盘 · " + rv.year + " " + rv.half_name;
+  $("mrTitle").textContent = "模拟复盘 · " + rv.year + " " + rv.half_name
+    + (rv.tier ? " · " + rv.tier.label : "");
   $("mrHint").textContent = (rv.score ?? "—") + " / 50 · 全卷过线 60";
   const html = [];
   html.push('<div class="mock-stats">'
@@ -6401,6 +6410,11 @@ function renderMockReview() {
   if (rv.bias && rv.bias.total) {
     html.push("<br>偏题识别：" + rv.bias.recognized + " / " + rv.bias.total
       + "（2026 考点分布标「偏」的题）");
+    const missed = (rv.bias.items || []).filter((row) => !row.recognized);
+    if (missed.length) {
+      html.push("<br>没认出来：" + missed.map((row) =>
+        "#" + row.seq + " " + escapeHtml(row.point || "")).join("；"));
+    }
   }
   if ((rv.advice || []).length) {
     html.push("<br>");

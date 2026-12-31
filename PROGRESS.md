@@ -4,6 +4,18 @@
 
 ## 当前状态（2026-12-31）
 
+- **真题难度分档（12-31）**：2018 前偏易 / 2018–2023 近年 / 2024–2026 当前难度（_ming 确认）
+  - `curriculum.EXAM_TIERS` + `exam_year_tier()`；`catalog.describe()` 对 A 真题 chapter
+    加后缀（`2025 案例真题 · 上午卷 · 当前难度`）+ `tier`/`tier_label`（K 不标）
+  - `mock.review().tier` / `mock.overview().year_tiers`/`tiers`；整卷模拟年份下拉带档
+    （`2026 · 当前难度`）+ 难度档说明；复盘标题带档；**偏题识别**补「没认出来」清单
+    （#seq + 考点，来自 bias.items）；复测 2024 提示当前难度档
+  - 阶段文案：强化期 `A/B 原型 + 2018–2023 真题按类别（2012–2017 当原型练习）`；
+    套卷期 `2019–2026 真题 + 每周 1–2 套限时`；`docs/study-plan.md` 加难度分档一节
+  - 每周小时数：_ming 已自己调到 **20**（data/plan.json）→ 周题量 36/58/69/100、
+    每日预算 171 分钟；本阶段 expected 按新口径重算 288 → 进度显示 42%（分母变了，不是退步）
+  - pytest **470 全绿**（+4）；CDP 无头 Edge 390×844 14 项 PASS（隔离副本 8011 种了
+    一场 2026 上午模拟）；见 `docs/journal/2026-12-31-exam-difficulty-tiers.md`
 - **全景版面（12-31）**：数据页第一位「全景」并设为默认 view；一眼看到整体计划 + 现在的位置 + 题库覆盖
   - `Store.covered_qids()` 并集：已归档未顶替卷 items、错题本、`done_questions`、
     `baseline_items`、`drill_items`、`review_log`、外库已标结果（open/superseded/未做不算）

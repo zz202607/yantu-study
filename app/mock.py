@@ -24,6 +24,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from app.curriculum import EXAM_TIERS, exam_year_tier
+
 TOTAL_QUESTIONS = 25
 PER_QUESTION = 2
 HALF_SCORE = TOTAL_QUESTIONS * PER_QUESTION  # 50
@@ -249,6 +251,7 @@ def review(run):
         "year": run["year"],
         "half": run["half"],
         "half_name": HALF_NAMES.get(run["half"], run["half"]),
+        "tier": exam_year_tier(run["year"]),
         "day": run["day"],
         "status": run["status"],
         "graded": len(graded),
@@ -338,6 +341,13 @@ def overview(store, limit=10):
     return {
         "runs": out,
         "years": list(range(MAX_YEAR, MIN_YEAR - 1, -1)),
+        "year_tiers": {str(year): exam_year_tier(year)
+                       for year in range(MIN_YEAR, MAX_YEAR + 1)},
+        "tiers": [
+            {"key": tier["key"], "label": tier["label"],
+             "range": tier["range"]}
+            for tier in EXAM_TIERS
+        ],
         "papers": papers,
         "levels": LEVELS or {},
         "marks": MARKS,

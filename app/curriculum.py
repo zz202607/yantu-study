@@ -234,6 +234,31 @@ CASE_BY_EXAM_NAME = {
 }
 CASE_WEIGHT_TOTAL = sum(row["weight"] for row in CASE_CATEGORIES)
 
+# Difficulty tiers for case-exam papers (2026-12-31, _ming): papers before 2018
+# are noticeably easier; from 2018 on there are many more offbeat/hard
+# questions; 2024–2026 are the current bar.  A display label only -- the app
+# never drops earlier questions, it just says which tier a year belongs to so
+# score calibration and mock papers use the right reference.
+EXAM_TIERS = (
+    {"key": "early", "label": "偏易", "range": "2012–2017", "max_year": 2017},
+    {"key": "recent", "label": "近年", "range": "2018–2023", "max_year": 2023},
+    {"key": "current", "label": "当前难度", "range": "2024–2026", "max_year": 9999},
+)
+
+
+def exam_year_tier(year):
+    """Difficulty tier of a case-exam year, or None for a non-year value."""
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        return None
+    for tier in EXAM_TIERS:
+        if year <= tier["max_year"]:
+            return {"key": tier["key"], "label": tier["label"],
+                    "range": tier["range"]}
+    return None
+
+
 _CASE_QID_RE = re.compile(r"^C(\d{1,2})-\d")
 _A2025_PREFIX = "A2025-"
 
